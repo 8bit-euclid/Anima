@@ -3,6 +3,7 @@
 import math
 
 from anima.primitives.chains import CurveLoop
+from anima.primitives.curve_containment import remove_curve_containment
 from anima.primitives.curve_profile import _disable_curve_shadows, set_width_profile
 
 
@@ -17,6 +18,7 @@ def apply_bleed(boundary: CurveLoop, *, width: float, bias: float = 0.99) -> Cur
     Existing width, bias, and width profiles are replaced. Curve parts and
     endcaps stop casting shadows to avoid shadows between overlapping bands.
     Separate segments can leave gaps or overlap at corners.
+    Containment is removed from this loop so the fade can extend outside.
 
     Args:
         boundary: Closed curve loop to modify.
@@ -42,6 +44,7 @@ def apply_bleed(boundary: CurveLoop, *, width: float, bias: float = 0.99) -> Cur
         raise ValueError("width and the resulting total width must be finite and positive.")
 
     set_width_profile(boundary, None, lambda u: 1.0 - u, 2, width_fraction=fraction)
+    remove_curve_containment(boundary)
     boundary.set_width(width / fraction)
     boundary.set_bias(bias)
     _disable_curve_shadows(boundary)

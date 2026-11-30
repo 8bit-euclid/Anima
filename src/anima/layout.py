@@ -132,11 +132,13 @@ def _combine(arrangements: Sequence[_Arrangement]) -> _Arrangement:
 
 
 def _object_bounds(obj: Object) -> _Bounds:
+    from anima.primitives.curve_containment import _is_containment_modifier
+
     points: list[Vector] = []
 
     def visit(current: Object, matrix: Matrix) -> None:
         bl_object = current.object
-        if bl_object.constraints or bl_object.modifiers:
+        if bl_object.constraints or any(not _is_containment_modifier(modifier) for modifier in bl_object.modifiers):
             raise ValueError(f"Cannot measure {current.name!r}: constraints and modifiers are not supported.")
         if bl_object.parent is not (current.parent.object if current.parent is not None else None):
             raise ValueError(f"Cannot measure {current.name!r}: Blender and Anima parents differ.")

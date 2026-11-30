@@ -382,6 +382,8 @@ class CurveLoop(CurveChain):
         Raises:
             AssertionError: If the curves do not form a closed loop.
         """
+        self._applied_geometry: dict[Curve, object] = {}
+
         # Validate closure: last endpoint must match first startpoint
         if curves:
             assert are_vectors_close(curves[-1].point(1), curves[0].point(0)), (
@@ -417,7 +419,7 @@ class CurveLoop(CurveChain):
         super().set_bias(bias)
 
     def _refresh_param_state(self) -> None:
-        self._apply_loop_params()
+        self._apply_loop_params(force=True)
 
     @property
     def _all_entities(self) -> list[type[Curve]]:
@@ -520,13 +522,22 @@ class CurveLoop(CurveChain):
             visibility.append(distance <= span or math.isclose(distance, span, abs_tol=1e-9))
         return visibility
 
-    def _apply_loop_params(self) -> None:
+    def _apply_loop_params(self, *, force: bool = False) -> None:
         """Apply the visible interval to child curves and joints."""
+        from .bezier_spline import BezierSpline
+
         params = self._loop_curve_params()
         for i, curve in enumerate(self._curves):
             start, end = params[i]
-            curve._set_param(start, 0)
-            curve._set_param(end, 1)
+            geometry_changed = not isinstance(curve, BezierSpline) or (
+                self._applied_geometry.get(curve) != curve._length_geometry
+            )
+            if force or geometry_changed or curve.param_0 != start:
+                curve._set_param(start, 0)
+            if force or geometry_changed or curve.param_1 != end:
+                curve._set_param(end, 1)
+            if isinstance(curve, BezierSpline):
+                self._applied_geometry[curve] = curve._length_geometry
         for joint, visible in zip(self._joints, self._loop_joint_visibility()):
             face_count = len(joint.object.data.polygons)
             if visible and face_count != len(joint._frame_faces):

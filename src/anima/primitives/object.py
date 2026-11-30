@@ -11,6 +11,7 @@ import bpy
 
 from anima.globals.easybpy import apply_scale
 from anima.globals.general import (
+    _OBJECT_COPY_MEMO,
     LAYER_SPACING,
     Euler,
     Matrix,
@@ -954,6 +955,9 @@ class Object(ABC):
             child._parent = new_copy
             child._bl_object.parent = new_copy._bl_object
 
+        from .curve_containment import _retarget_copied_bodies
+
+        _retarget_copied_bodies(new_copy, memo[id(_OBJECT_COPY_MEMO)])
         return new_copy
 
     def _deepcopy_excluded_attrs(self) -> set[str]:

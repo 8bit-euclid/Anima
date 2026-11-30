@@ -4,6 +4,7 @@ import shutil
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import bpy
 import pytest
 import svgpathtools as svgtools
 
@@ -15,12 +16,49 @@ from anima.latex.tex_doc_processor import TeXDocumentProcessor, TeXPartMappingEr
 from anima.latex.tex_document import TeXDocument
 from anima.latex.tex_object import TeXObject
 from anima.primitives.chains import CurveLoop
+from anima.primitives.curve_bleed import apply_bleed
 from anima.primitives.group import Group
 from anima.primitives.mesh import Mesh
 from anima.primitives.object import Object
 from anima.scene.profile import FRAME_16X9_V1
 from anima.scene.state import reset_profile, set_profile
 from tests.utils.test_utils import create_rect_path, create_rect_with_hole_path
+
+
+def _point_in_triangle(point, triangle, tolerance=1e-6):
+    signs = [
+        (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
+        for a, b in zip(triangle, triangle[1:] + triangle[:1])
+    ]
+    return min(signs) >= -tolerance or max(signs) <= tolerance
+
+
+def _evaluated_border(glyph):
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    result = []
+    for curve in glyph.border.curves:
+        evaluated = curve.object.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
+        if mesh is None:
+            result.append(([], [], []))
+            continue
+        transform = glyph.body.object.matrix_world.inverted() @ evaluated.matrix_world
+        vertices = [transform @ vertex.co for vertex in mesh.vertices]
+        faces = [tuple(face.vertices) for face in mesh.polygons]
+        uv = [tuple(item.uv) for item in mesh.uv_layers["UVMap"].data] if mesh.uv_layers.get("UVMap") else []
+        result.append((vertices, faces, uv))
+        evaluated.to_mesh_clear()
+    return result
+
+
+def _assert_border_inside_body(glyph, parts):
+    body = glyph.body.object.data
+    triangles = [[body.vertices[i].co for i in face.vertices] for face in body.polygons]
+    for vertices, faces, _ in parts:
+        points = list(vertices)
+        points.extend(sum((vertices[i] for i in face), vertices[face[0]].copy() * 0) / len(face) for face in faces)
+        assert all(any(_point_in_triangle(point, triangle) for triangle in triangles) for point in points)
 
 
 class TestGlyphBBox:
@@ -183,6 +221,184 @@ class TestGlyph:
         assert all(material == materials[0] for material in materials)
         glyph.border.curves[0].set_color((0.0, 0.0, 1.0, 1.0))
         assert all(curve.color == pytest.approx((0.0, 0.0, 1.0, 1.0)) for curve in glyph.border.curves)
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    @pytest.mark.parametrize("reverse_hole", [False, True])
+    @pytest.mark.parametrize(
+        "outer",
+        ["M 0,0 L 1,-2.8 L 2,0 Z", "M 0,0 C 0.05,-1.2 0.6,-2.5 1,-2.8 L 2,0 Z"],
+    )
+    def test_border_is_contained_at_acute_corners_and_holes(self, reverse, reverse_hole, outer):
+        hole = svgtools.parse_path("M 0.7,-0.8 L 1.3,-0.8 L 1,-1.8 Z")
+        outline = svgtools.Path(*svgtools.parse_path(outer), *(hole.reversed() if reverse_hole else hole))
+        if reverse:
+            outline = outline.reversed()
+        glyph = Glyph(outline, with_border=True)
+        glyph.location = (3.0, -2.0, 0.0)
+        glyph.rotation = (0.0, 0.0, 0.4)
+        glyph.scale = (1.5, 0.8, 1.0)
+        glyph.body.layer = -2
+        for loop in glyph.border.subpaths:
+            loop.width = 0.2
+        glyph.body.hide()
+
+        parts = _evaluated_border(glyph)
+        assert all(faces for _, faces, _ in parts)
+        assert all(uv for _, _, uv in parts)
+        outer_loop = glyph.border.subpaths[-1 if reverse else 0]
+        assert all(curve.object.modifiers[0].show_viewport for curve in outer_loop.curves)
+        _assert_border_inside_body(
+            glyph, [part for curve, part in zip(glyph.border.curves, parts) if curve.object.modifiers[0].show_viewport]
+        )
+
+        for loop in glyph.border.subpaths:
+            loop.param_1 = 0.3
+        partial = _evaluated_border(glyph)
+        assert 0 < sum(len(faces) for _, faces, _ in partial) < sum(len(faces) for _, faces, _ in parts)
+        _assert_border_inside_body(
+            glyph,
+            [part for curve, part in zip(glyph.border.curves, partial) if curve.object.modifiers[0].show_viewport],
+        )
+
+    def test_copied_border_uses_copied_body_and_profile(self):
+        outline = svgtools.parse_path("M 0,0 L 1,-2.8 L 2,0 Z").reversed()
+        original = Glyph(outline, with_border=True)
+        copied = original.copy()
+        copied.border.subpaths[0].width = 0.2
+        before = _evaluated_border(copied)
+        assert all(faces for _, faces, _ in before)
+        _assert_border_inside_body(copied, before)
+
+        original.body.location = (20.0, 0.0, 0.0)
+        original.border.subpaths[0].width = 0.01
+        after = _evaluated_border(copied)
+        assert [len(faces) for _, faces, _ in after] == [len(faces) for _, faces, _ in before]
+        _assert_border_inside_body(copied, after)
+
+    def test_write_on_hides_clipped_border_at_zero_progress(self):
+        outline = svgtools.parse_path("M 0,0 C 0.05,-1.2 0.6,-2.5 1,-2.8 L 2,0 Z")
+        glyph = Glyph(outline, with_border=True)
+        effect = glyph_write_on(glyph)
+
+        for progress in (0.0, 0.3, 1.0, 0.0):
+            effect.apply(progress)
+            parts = _evaluated_border(glyph)
+            for curve, (_, faces, _) in zip(glyph.border.curves, parts):
+                if curve.param_0 == curve.param_1:
+                    assert not faces
+            if progress == 0.0:
+                assert glyph.body.object.hide_viewport
+                assert all(not faces for _, faces, _ in parts)
+            else:
+                assert any(faces for _, faces, _ in parts)
+                _assert_border_inside_body(glyph, parts)
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_selective_containment_keeps_acute_corners_and_bias_changes_inside(self, reverse):
+        outline = svgtools.parse_path("M 0,0 L 4,0 L 7,-1 L 4,-2 L 0,-2 Z")
+        glyph = Glyph(outline.reversed() if reverse else outline, with_border=True)
+        loop = glyph.border.subpaths[0]
+        loop.width = 0.1
+        inward_bias = loop.bias
+        modifiers = [curve.object.modifiers[0] for curve in loop.curves]
+
+        assert sum(not modifier.show_viewport for modifier in modifiers) == 3
+        _assert_border_inside_body(glyph, _evaluated_border(glyph))
+        loop.param_1 = 0.4
+        _assert_border_inside_body(glyph, _evaluated_border(glyph))
+
+        loop.bias = 0
+        assert all(modifier.show_viewport for modifier in modifiers)
+        _assert_border_inside_body(glyph, _evaluated_border(glyph))
+
+        loop.bias = inward_bias
+        assert sum(not modifier.show_viewport for modifier in modifiers) == 3
+        _assert_border_inside_body(glyph, _evaluated_border(glyph))
+
+    def test_diagonal_right_angle_segments_skip_clipping(self):
+        glyph = Glyph(svgtools.parse_path("M 0,-1 L 1,0 L 0,1 L -1,0 Z"), with_border=True)
+        assert all(not curve.object.modifiers[0].show_viewport for curve in glyph.border.curves)
+
+    def test_acute_curved_corner_with_zero_endpoint_handle_is_clipped(self):
+        glyph = Glyph(svgtools.parse_path("M 0,0 C 0,0 .05,-1.2 1,-2.8 L 2,0 Z"), with_border=True)
+        loop = glyph.border.subpaths[0]
+        loop.width = 0.02
+        assert all(curve.object.modifiers[0].show_viewport for curve in loop.curves)
+        _assert_border_inside_body(glyph, _evaluated_border(glyph))
+
+    @pytest.mark.parametrize(
+        ("control", "expect_clipping"),
+        [("4,0", False), ("2.5,-0.4", True)],
+    )
+    def test_selective_containment_accounts_for_curved_neighbors(self, control, expect_clipping):
+        outline = svgtools.parse_path(f"M 0,0 L 3,0 C {control} 4,-2 3,-2 L 0,-2 Z")
+        glyph = Glyph(outline, with_border=True)
+        loop = glyph.border.subpaths[0]
+        loop.width = 0.1
+        assert loop.curves[0].object.modifiers[0].show_viewport is expect_clipping
+        parts = _evaluated_border(glyph)
+        _assert_border_inside_body(
+            glyph, [part for curve, part in zip(loop.curves, parts) if curve.object.modifiers[0].show_viewport]
+        )
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    @pytest.mark.parametrize(
+        "outline",
+        [
+            "M 1,0 C 1,-.5522848 .5522848,-1 0,-1 C -.5522848,-1 -1,-.5522848 -1,0 "
+            "C -1,.5522848 -.5522848,1 0,1 C .5522848,1 1,.5522848 1,0 Z",
+            "M -1,0 C -1,-1 1,-1 1,0 C 1,1 -1,1 -1,0 Z",
+            "M 0,0 C 1,-1 -1,-1 0,0 Z",
+        ],
+    )
+    def test_smooth_curved_borders_skip_clipping_and_follow_bias(self, reverse, outline):
+        path = svgtools.parse_path(outline)
+        glyph = Glyph(path.reversed() if reverse else path, with_border=True)
+        loop = glyph.border.subpaths[0]
+        loop.width = 0.02
+        inward_bias = loop.bias
+        assert all(
+            not curve.object.modifiers[0].show_viewport and not curve.object.modifiers[0].show_render
+            for curve in loop.curves
+        )
+        parts = _evaluated_border(glyph)
+        assert all(faces for _, faces, _ in parts)
+
+        loop.bias = 0
+        assert all(
+            curve.object.modifiers[0].show_viewport and curve.object.modifiers[0].show_render for curve in loop.curves
+        )
+        _assert_border_inside_body(glyph, _evaluated_border(glyph))
+        loop.bias = inward_bias
+        assert all(not curve.object.modifiers[0].show_viewport for curve in loop.curves)
+
+    @pytest.mark.parametrize("reverse_hole", [False, True])
+    def test_smooth_hole_skips_clipping_independently_of_winding(self, reverse_hole):
+        outer = svgtools.parse_path("M -2,-2 L 2,-2 L 2,2 L -2,2 Z")
+        hole = svgtools.parse_path("M -1,0 C -1,-1 1,-1 1,0 C 1,1 -1,1 -1,0 Z")
+        glyph = Glyph(svgtools.Path(*outer, *(hole.reversed() if reverse_hole else hole)), with_border=True)
+        loop = glyph.border.subpaths[1]
+        loop.width = 0.02
+        assert all(not curve.object.modifiers[0].show_viewport for curve in loop.curves)
+        loop.bias = 0
+        assert all(curve.object.modifiers[0].show_viewport for curve in loop.curves)
+        _assert_border_inside_body(glyph, _evaluated_border(glyph)[len(glyph.border.subpaths[0].curves) :])
+
+    def test_bleed_disables_containment_only_for_its_boundary(self):
+        outline = svgtools.parse_path("M 0,0 L 2,0 L 1,-2.8 Z M 0.7,-0.8 L 1.3,-0.8 L 1,-1.8 Z")
+        glyph = Glyph(outline, with_border=True)
+
+        apply_bleed(glyph.border.subpaths[0], width=0.2)
+        parts = _evaluated_border(glyph)
+        body = glyph.body.object.data
+        triangles = [[body.vertices[i].co for i in face.vertices] for face in body.polygons]
+        assert any(
+            not any(_point_in_triangle(vertex, triangle) for triangle in triangles)
+            for vertices, _, _ in parts[:3]
+            for vertex in vertices
+        )
+        assert all(not curve.object.modifiers for curve in glyph.border.subpaths[0].curves)
+        assert all(curve.object.modifiers for curve in glyph.border.subpaths[1].curves)
 
     def test_invalid_outline_raises(self):
         """Test that an invalid outline type raises assertion error."""

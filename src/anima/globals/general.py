@@ -20,6 +20,7 @@ DEFAULT_ABSOLUTE_SMALL = 1e-7
 DEFAULT_RELATIVE_SMALL = 1e-8
 _MATERIAL_COPY_MEMO = object()
 _MATERIAL_ACTION_COPY_MEMO = object()
+_OBJECT_COPY_MEMO = object()
 
 
 def clip(val: int | float, min_val: int | float, max_val: int | float):
@@ -158,6 +159,7 @@ def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None):
         return material_copies[material]
 
     new_obj = obj.copy()
+    memo.setdefault(id(_OBJECT_COPY_MEMO), {})[obj] = new_obj
     new_obj.name = deepcopy(obj.name) if name is None else name
     if obj.data is not None:
         new_obj.data = obj.data.copy()

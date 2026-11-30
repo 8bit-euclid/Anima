@@ -72,12 +72,12 @@ class Glyph(Object):
         self.text: str = ""
         self.bbox: GlyphBBox = bbox
 
+        self._body = GlyphBody(name=f"{name}_body", mesh_quality=mesh_quality, outline=outline)
         self._border: GlyphBorder | None = None
         if with_border:
-            self._border = GlyphBorder(outline, name=f"{name}_border")
+            self._border = GlyphBorder(outline, name=f"{name}_border", body=self._body)
             self.add_child(self._border)
 
-        self._body = GlyphBody(name=f"{name}_body", mesh_quality=mesh_quality, outline=outline)
         self.add_child(self._body)
 
     @property

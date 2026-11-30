@@ -7,6 +7,7 @@ import bpy
 import pytest
 from svgpathtools import Line, Path
 
+from anima.primitives.bezier_curve import BezierCurve
 from anima.primitives.chains import CurveChain, CurveLoop
 from anima.primitives.lines import Segment
 from tests.utils.test_utils import create_rect_path
@@ -52,6 +53,21 @@ def bevel_factors(chain: CurveChain, end_idx: int) -> list[float]:
     """Return the Blender bevel factor of each segment (joints are meshes and have none)."""
     attr = f"bevel_factor_{'end' if end_idx else 'start'}"
     return [getattr(c.object.data, attr) for c in chain.curves]
+
+
+def test_loop_refreshes_unchanged_local_reveal_after_geometry_edit():
+    curve = BezierCurve((0, 0), (1, 0))
+    loop = CurveLoop([curve, Segment((1, 0), (1, 1)), Segment((1, 1), (0, 1)), Segment((0, 1), (0, 0))])
+    loop.param_1 = 0.5 * curve._length / sum(part._length for part in loop.curves)
+    curve.set_handle_0((0.2, 1.0))
+    loop.param_1 = 0.5 * curve._length / sum(part._length for part in loop.curves)
+
+    reference = BezierCurve((0, 0), (1, 0))
+    reference.set_handle_0((0.2, 1.0))
+    reference.param_1 = 0.5
+    assert curve.param_1 == 0.5
+    assert reference.object.data.bevel_factor_end != pytest.approx(0.5)
+    assert curve.object.data.bevel_factor_end == pytest.approx(reference.object.data.bevel_factor_end)
 
 
 def child_params(chain: CurveChain, end_idx: int) -> list[float]:

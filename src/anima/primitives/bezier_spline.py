@@ -141,6 +141,9 @@ class BezierSpline(Curve):
                 c._update_profile_uv(width, is_start=c is self.attachment_0, shared_material=shared)
 
         self._update_profile_attachments()
+        from .curve_containment import _update_containment
+
+        _update_containment(self)
         return self
 
     def set_bias(self, bias: float) -> BezierSpline:
@@ -161,6 +164,9 @@ class BezierSpline(Curve):
                 c.set_bias(bias)
 
         self._update_profile_attachments()
+        from .curve_containment import _update_containment
+
+        _update_containment(self)
         return self
 
     def _update_profile_offset(self) -> None:
@@ -396,6 +402,9 @@ class BezierSpline(Curve):
         new_bl_obj = new_copy.object
         new_bl_obj.data.bevel_object = deepcopy_object(self.object.data.bevel_object, memo=memo)
         new_bl_obj.data.bevel_object.parent = new_bl_obj
+        from .curve_containment import _retarget_profile
+
+        _retarget_profile(new_bl_obj)
         return new_copy
 
     # Private methods -------------------------------------------------------------------------------------- #
@@ -708,6 +717,10 @@ class BezierSpline(Curve):
         if geometry == self._length_geometry:
             return
 
+        if self._length_geometry is not None:
+            from .curve_containment import _invalidate_containment
+
+            _invalidate_containment(self)
         self._length_geometry = None
         self._spline_params = None
         self._length_params = None

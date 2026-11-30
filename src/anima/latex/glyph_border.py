@@ -7,15 +7,18 @@ import svgpathtools as svgtools
 from anima.materials.material import get_or_create_material, set_material_properties as apply_material_properties
 from anima.materials.texture import AlbedoMode, TextureSet, _texture_application, apply_texture_set
 from anima.primitives.chains import CurveLoop
+from anima.primitives.curve_containment import contain_curve_loop
 from anima.primitives.curves import THIN_LINE_WIDTH, Curve
 from anima.primitives.object import Object
+
+from .glyph_body import GlyphBody
 
 
 class GlyphBorder(Object):
     """A GlyphBorder represents the border of a glyph, comprising one or more closed subpaths.
 
-    The orientation (CCW/CW) of the subpaths determines whether they are outer boundaries
-    or holes. There must be exactly one outer boundary (CCW) and zero or more holes (CW).
+    When a body is supplied, contour nesting and winding determine each loop's
+    inward bias, and segments adjoining acute corners are clipped to the body.
 
     Each subpath is represented as a CurveLoop (closed curve chain) and added as a child
     of this object, enabling hierarchical animation and transformation.
@@ -24,26 +27,38 @@ class GlyphBorder(Object):
         subpaths: List of CurveLoop objects representing the glyph border components.
     """
 
-    def __init__(self, outline: svgtools.Path, name: str = "GlyphBorder"):
+    def __init__(self, outline: svgtools.Path, name: str = "GlyphBorder", *, body: GlyphBody | None = None):
         """Initialize a GlyphBorder from an SVG outline.
 
         Args:
             outline: An svgtools.Path object representing the glyph border.
             name: Name for this GlyphBorder object.
+            body: Filled body used to contain the border, if available.
         """
         assert isinstance(outline, svgtools.Path), "Outline must be an instance of svgtools.Path"
         super().__init__(name=name)
 
         self._subpaths: list[CurveLoop] = []
 
-        for i, subpath in enumerate(outline.continuous_subpaths()):
+        subpaths = outline.continuous_subpaths()
+        contours = body._contour_areas_and_depths if body is not None else ()
+        if body is not None and len(contours) != len(subpaths):
+            raise ValueError("Each border subpath must define a filled contour.")
+
+        for i, subpath in enumerate(subpaths):
             loop = CurveLoop.from_svg_path(
                 subpath,
                 create_joints=False,  # Skip costly joints for glyph borders
                 name=f"{name}_loop_{i}",
             )
             loop.width = THIN_LINE_WIDTH
-            loop.bias = -1  # So that the border does not extend beyond the boundary of the body
+            if body is None:
+                loop.bias = -1
+            else:
+                area, depth = contours[i]
+                interior_left = (area > 0) == (depth % 2 == 0)
+                loop.bias = -1 if interior_left else 1
+                contain_curve_loop(loop, body)
             self._subpaths.append(loop)
             self.add_child(loop)
 

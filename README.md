@@ -321,12 +321,24 @@ Direction, alignment, and anchor names are case-insensitive. Short forms can be 
 
 Both `Layout` and `next_to` measure conservative axis-aligned bounds of mesh and curve geometry, including hidden
 objects, in the common parent frame. They do not measure TeX whitespace or paragraph-box width. Objects must share a
-parent; empty geometry, unsupported object types, constraints, modifiers, and non-identity parent inverses on arranged
-objects are rejected. Layout does not wrap text or reflow automatically.
+parent; empty geometry, unsupported object types, constraints, modifiers other than curve containment, and non-identity
+parent inverses on arranged objects are rejected. Layout does not wrap text or reflow automatically.
 
 Glyphs are border-free by default. Set `with_borders=True` on `GlyphGroup.from_tex_string()` when the outline is
 needed for display or `glyph_write_on()`. Each glyph border uses one shared material, so styling any one of its
-curves styles the whole border.
+curves styles the whole border. Segments adjoining acute interior corners are clipped to the filled body, including
+around holes and while the body is hidden during a reveal. Other inward-biased segments are not clipped and can extend
+slightly beyond the body's flattened mesh approximation; use a finer `MeshQuality` when that difference is visible.
+Curve widths must be thin relative to the smallest features of the body; containment does not support borders that
+reach an unrelated opposite edge.
+
+Other planar shapes can associate a `CurveLoop` with a filled `Mesh` using
+`contain_curve_loop(boundary, body)` from `anima.primitives.curve_containment`. Its acute corners are constrained
+while width, bias, and reveal remain adjustable. Inward-biased segments without acute corners skip clipping; other
+bias values, unclassifiable loops, joints, and endcaps retain clipping. The loop and body must describe the same
+planar region, and widths must be thin relative to its smallest features. Standalone loops are not clipped until
+associated with a body; use
+`remove_curve_containment(boundary)` to remove an existing association.
 
 For a staggered write-on across a whole group, use the standalone effect builder. It returns a `Stagger` effect;
 pass that effect to an `Enter` or `Exit` action as usual. Bordered glyphs use the per-glyph `glyph_write_on()`
@@ -453,7 +465,8 @@ boundary.layer = -1
 The filled interior must be to the left of each contour: outer contours are counterclockwise and holes
 clockwise in Blender coordinates. For glyphs, create them with `with_border=True` and apply the function to
 each loop in `glyph.border.subpaths`. Contours with the opposite winding must be reversed before use.
-Style the boundary to match the fill. Winding and planarity are not checked.
+Use separate loops for bleed if the contained glyph border must also remain visible. Style the boundary to match the
+fill. Winding and planarity are not checked.
 
 `width` is the outward fade distance in boundary-local units. `bias` is configurable in (-1, 1] and defaults
 to 0.99, giving a small inward overlap; 0 gives equal inward and outward widths, and 1 gives no inward
@@ -461,7 +474,7 @@ overlap. The total curve width is `2 * width / (1 + bias)`. Opacity is constant 
 and fades linearly to 0 over the outward distance, multiplied by material opacity and texture coverage.
 Scaling can change the world-space width.
 
-This replaces the loop's width, bias, and width profile and disables shadow casting on its curve parts and
+This replaces the loop's width, bias, and width profile, removes any curve containment, and disables shadow casting on its curve parts and
 endcaps. The loop retains its parent, transforms, and reveal behavior. Profile changes affect all objects
 sharing its materials; loops sharing a material should use the same bias and be styled consistently. Place the boundary below the
 body and any background on a still lower layer to avoid coplanar overlap. The inward overlap can hide small

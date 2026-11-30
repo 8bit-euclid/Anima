@@ -441,9 +441,11 @@ class Curve(Object):
         if not isinstance(attmnt, Joint):
             self.add_child(attmnt)
             if isinstance(attmnt, Endcap):
+                from .curve_containment import _contain_attachment
                 from .curve_profile import apply_endcap_profile
 
                 apply_endcap_profile(self, attmnt)
+                _contain_attachment(self.object, attmnt.object)
         return self
 
     @abstractmethod

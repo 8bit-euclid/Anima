@@ -78,6 +78,7 @@ class GlyphBody(Mesh):
         self._mesh_quality: MeshQuality = mesh_quality or MeshQuality.minimal()
         self._vertices: list[Vector] = []  # 2D vertices
         self._faces: list[tuple[int, int, int]] = []  # Triangular faces
+        self._contour_areas_and_depths: tuple[tuple[float, int], ...] = ()
 
         super().__init__(name=name)
 
@@ -90,7 +91,7 @@ class GlyphBody(Mesh):
 
     def _construct(self):
         """Flatten the outline, triangulate each outer contour with its holes, and build the mesh."""
-        outers, owned = self._nest_contours(self._flatten_outline())
+        outers, owned, self._contour_areas_and_depths = self._nest_contours(self._flatten_outline())
         triangulator = get_triangulator(self._mesh_quality.triangulator)
 
         points: list[np.ndarray] = []
@@ -117,16 +118,18 @@ class GlyphBody(Mesh):
         self.set_mesh(self._vertices, self._faces)
 
     @staticmethod
-    def _nest_contours(contours: list[np.ndarray]) -> tuple[list[np.ndarray], list[list[np.ndarray]]]:
+    def _nest_contours(
+        contours: list[np.ndarray],
+    ) -> tuple[list[np.ndarray], list[list[np.ndarray]], tuple[tuple[float, int], ...]]:
         """Group contours into outer boundaries and their holes by nesting depth.
 
         A contour nested inside an even number of others is an outer boundary and one nested inside an odd number is
         a hole of its smallest enclosing contour. This is independent of winding direction.
 
         Returns:
-            The outer contours and, for each, the list of its holes.
+            The outer contours, their holes, and each contour's signed area and nesting depth in input order.
         """
-        areas = [abs(compute_signed_area(c.tolist())) for c in contours]
+        signed_areas = [compute_signed_area(c.tolist()) for c in contours]
         parents = [
             [j for j, other in enumerate(contours) if j != i and point_in_polygon(c[0], other)]
             for i, c in enumerate(contours)
@@ -141,9 +144,10 @@ class GlyphBody(Mesh):
                 holes.append([])
         for i, enclosing in enumerate(parents):
             if len(enclosing) % 2 == 1:
-                parent = min(enclosing, key=areas.__getitem__)
+                parent = min(enclosing, key=lambda j: abs(signed_areas[j]))
                 holes[outer_index[parent]].append(contours[i])
-        return outers, holes
+        areas_and_depths = tuple((area, len(enclosing)) for area, enclosing in zip(signed_areas, parents))
+        return outers, holes, areas_and_depths
 
     def _flatten_outline(self) -> list[np.ndarray]:
         """Flatten SVG subpaths into polygons.
