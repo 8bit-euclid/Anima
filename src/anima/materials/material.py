@@ -74,7 +74,7 @@ def list_palettes() -> dict[str, PALETTE]:
 
 def create_color_material(
     name: str,
-    color: RGB | RGBA,
+    color: RGB | RGBA | RGB8 | RGBA8,
     *,
     opacity: float | None = None,
     roughness: float | None = None,
@@ -153,7 +153,7 @@ def get_or_create_material(name: str) -> bpy.types.Material:
 def set_material_properties(
     mat: bpy.types.Material,
     *,
-    color: RGB | RGBA | None = None,
+    color: RGB | RGBA | RGB8 | RGBA8 | None = None,
     roughness: float | None = None,
     metallic: float | None = None,
     specular_ior_level: float | None = None,
@@ -168,7 +168,8 @@ def set_material_properties(
 
     Args:
         mat: The material to update.
-        color: An (r, g, b) or (r, g, b, a) tuple of floats in [0, 1]. RGBA alpha sets opacity. Also sets emission.
+        color: An RGB or RGBA tuple of normalized floats or 8-bit integer channels. RGBA alpha sets opacity. Also sets
+            emission.
         roughness: Surface roughness, from 0.0 (smooth) to 1.0 (rough).
         metallic: Metallic response, from 0.0 (dielectric) to 1.0 (metal).
         specular_ior_level: Specular reflection strength, from 0.0 to 1.0.
@@ -184,10 +185,10 @@ def set_material_properties(
     if has_color_alpha and opacity is not None:
         raise ValueError("Pass either an RGBA color or opacity, not both.")
 
-    if has_color_alpha:
-        opacity = color[3]
     if color is not None:
         rgba = to_rgba(color)
+        if has_color_alpha:
+            opacity = rgba[3]
         if opacity is None:
             opacity = get_material_opacity(mat)
         color = (*rgba[:3], opacity)
@@ -322,7 +323,7 @@ def create_raking_sun(
     return sun
 
 
-def to_rgba(color: RGB | RGBA | HEX) -> RGBA:
+def to_rgba(color: RGB | RGBA | RGB8 | RGBA8 | HEX) -> RGBA:
     """Normalize a color to an (r, g, b, a) float tuple, defaulting alpha to 1.0 if omitted.
 
     Args:

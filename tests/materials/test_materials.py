@@ -126,6 +126,12 @@ def test_rgba_alpha_and_opacity_are_one_value():
     assert get_material_color(material) == pytest.approx((0.25, 0.5, 0.75, 0.4))
     assert material.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value == pytest.approx(0.4)
 
+    material = create_color_material("pytest_rgba8_alpha_material", (255, 0, 170, 128))
+    expected = (1.0, 0.0, 170 / 255, 128 / 255)
+    assert get_material_color(material) == pytest.approx(expected)
+    assert tuple(material.diffuse_color) == pytest.approx(expected)
+    assert material.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value == pytest.approx(128 / 255)
+
     material = create_color_material("pytest_opacity_material", (0.25, 0.5, 0.75), opacity=0.6)
     assert get_material_color(material) == pytest.approx((0.25, 0.5, 0.75, 0.6))
     with pytest.raises(ValueError):
