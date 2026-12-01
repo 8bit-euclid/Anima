@@ -8,8 +8,11 @@ from collections.abc import Callable
 
 import bpy
 
+from anima.animation.scheduler import Scheduler
+from anima.animation.timeline import to_frame
 from anima.diagnostics import logger
-from anima.globals.general import clear_scene, deselect_all, ebpy, hide_relationship_lines, to_frame
+from anima.globals.general import clear_scene, deselect_all, ebpy, hide_relationship_lines
+from anima.scene.state import get_profile
 from anima.utils.blender import (
     capture_viewport_state,
     configure_blender_panes,
@@ -28,7 +31,7 @@ def run_lesson(
     build_scene: Callable[[str, str], None],
     start_time: str = "00:00",
     end_time: str | None = None,
-    frame_rate: int = 60,
+    frame_rate: int | None = None,
     use_default_lighting: bool = True,
     render_settings: RenderSettings | None = None,
     render_request: RenderRequest | None = None,
@@ -39,7 +42,7 @@ def run_lesson(
         build_scene (Callable[[int], None]): Callable that populates the scene and returns the end frame.
         start_time (str): The time at which the lesson's animation starts.
         end_time (str): The time at which the lesson's animation ends.
-        frame_rate (int): Render frame rate.
+        frame_rate: Render frame rate. Defaults to the active scene profile.
         use_default_lighting (bool): Add a default sun light.
         render_settings (RenderSettings, optional): Render engine, samples and resolution to apply.
         render_request (RenderRequest, optional): If given (with `render_settings`), render the PNG frame
@@ -63,13 +66,22 @@ def run_lesson(
         configure_blender_panes()
 
     clear_scene()
+    if frame_rate is None:
+        frame_rate = get_profile().frame_rate
     ebpy.set_render_fps(frame_rate)
+    if render_settings is None and render_request is not None:
+        if render_request.device not in ("CPU", "GPU"):
+            raise ValueError(f"Unknown Cycles device: {render_request.device!r}")
+        render_settings = RenderSettings(device=render_request.device)
     if render_settings is not None:
         configure_render(render_settings)
 
     # Set default lighting
     if use_default_lighting:
         bpy.ops.object.light_add(type="SUN")
+
+    scheduler = Scheduler()
+    scheduler.reset()  # Drop the actions of any earlier scene.
 
     logger.info("Building scene...")
     build_scene(start_time, end_time)
@@ -96,7 +108,8 @@ def run_lesson(
     bpy.ops.screen.animation_cancel(restore_frame=False)
 
     # Reset to frame one, frame the scene, zoom in, and play animation
-    bpy.context.scene.frame_current = 1
+    bpy.context.scene.frame_set(1)
+    scheduler.refresh()
     if saved_view is None:
         frame_scene_in_viewport(zoom_delta=2.5)
     else:

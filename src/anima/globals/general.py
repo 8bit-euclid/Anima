@@ -3,8 +3,8 @@ import math
 import sys
 from collections.abc import Iterable
 from copy import deepcopy
-from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import bpy
 from mathutils import Euler as Euler, Matrix, Vector
@@ -18,6 +18,9 @@ UnitZ = Vector((0.0, 0.0, 1.0))
 LAYER_SPACING = 1e-4
 DEFAULT_ABSOLUTE_SMALL = 1e-7
 DEFAULT_RELATIVE_SMALL = 1e-8
+_MATERIAL_COPY_MEMO = object()
+_MATERIAL_ACTION_COPY_MEMO = object()
+_OBJECT_COPY_MEMO = object()
 
 
 def clip(val: int | float, min_val: int | float, max_val: int | float):
@@ -80,9 +83,11 @@ def are_vectors_close(
 
 
 def clear_scene():
-    """Clears and deletes all current screen elements."""
-    for obj in bpy.data.objects:
-        bpy.data.objects.remove(obj, do_unlink=True)
+    """Delete all Blender objects and forget registered backgrounds."""
+    from anima.scene.state import clear_backgrounds
+
+    clear_backgrounds()
+    bpy.data.batch_remove(ids=tuple(bpy.data.objects))
 
 
 def create_mesh(name: str, verts, faces=None, edges=None):
@@ -110,22 +115,72 @@ def add_object(name: str = "Object", data=None, parent=None):
     return obj
 
 
-def deepcopy_object(obj, name=None):
+def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None):
     if obj is None:
         return None
+    if memo is None:
+        memo = {}
+    material_copies: dict[bpy.types.Material, bpy.types.Material] = memo.setdefault(id(_MATERIAL_COPY_MEMO), {})
+    action_copies: dict[bpy.types.Action, bpy.types.Action] = memo.setdefault(id(_MATERIAL_ACTION_COPY_MEMO), {})
+
+    def copy_action(action: bpy.types.Action) -> bpy.types.Action:
+        if action not in action_copies:
+            action_copies[action] = action.copy()
+        return action_copies[action]
+
+    def copy_animation_actions(data: bpy.types.ID) -> None:
+        animation = data.animation_data
+        if animation is None:
+            return
+        if animation.action is not None:
+            animation.action = copy_action(animation.action)
+
+        def copy_strip_actions(strips) -> None:
+            for strip in strips:
+                if strip.action is not None:
+                    strip.action = copy_action(strip.action)
+                copy_strip_actions(strip.strips)
+
+        for track in animation.nla_tracks:
+            copy_strip_actions(track.strips)
+
+    def copy_material(material: bpy.types.Material) -> bpy.types.Material:
+        if material not in material_copies:
+            from anima.materials.curve_profile import PROFILE_SOURCE
+
+            copied = material.copy()
+            material_copies[material] = copied
+            copy_animation_actions(copied)
+            if copied.node_tree is not None:
+                copy_animation_actions(copied.node_tree)
+            source = material.get(PROFILE_SOURCE)
+            if isinstance(source, bpy.types.Material):
+                copied[PROFILE_SOURCE] = copy_material(source)
+        return material_copies[material]
+
     new_obj = obj.copy()
+    memo.setdefault(id(_OBJECT_COPY_MEMO), {})[obj] = new_obj
     new_obj.name = deepcopy(obj.name) if name is None else name
     if obj.data is not None:
         new_obj.data = obj.data.copy()
+        if hasattr(obj.data, "materials"):
+            for index, material in enumerate(obj.data.materials):
+                if material is not None:
+                    new_obj.data.materials[index] = copy_material(material)
+        for index, slot in enumerate(obj.material_slots):
+            if slot.link == "OBJECT" and slot.material is not None:
+                new_obj.material_slots[index].material = copy_material(slot.material)
     link_object(new_obj)
     return new_obj
 
 
 def add_empty(name="Empty", location=(0, 0, 0), parent=None):
-    bpy.ops.object.empty_add(location=location, type="PLAIN_AXES")
-    obj = bpy.context.object
-    obj.name = name
+    obj = bpy.data.objects.new(name, None)
+    obj.empty_display_type = "CIRCLE"
+    obj.empty_display_size = 0.001
+    obj.location = location
     obj.parent = parent
+    link_object(obj)
     return obj
 
 
@@ -238,43 +293,6 @@ def extrude_active_obj(displacement: Vector):
     set_edit_mode()
     bpy.ops.mesh.extrude_region_move(TRANSFORM_OT_translate={"value": displacement})
     set_object_mode()
-
-
-def time(time_str: str) -> timedelta:
-    """Accepts a time string of the form mm:ss or mm:ss:mmm and returns the corresponding timedelta object.
-    Args:
-        time_str (str): The time string to convert.
-    Returns:
-        timedelta: The corresponding timedelta object.
-    Raises:
-        AssertionError: If the time string is not in the correct format.
-    """
-    units = time_str.split(":")
-    assert len(units) in [2, 3], "Accepted time formats are mm:ss and mm:ss:mmm"
-    assert len(units[0]) == 2
-    assert len(units[1]) == 2
-
-    delta = timedelta(minutes=int(units[0]), seconds=int(units[1]))
-    if len(units) == 3:
-        assert len(units[2]) == 3
-        delta += timedelta(milliseconds=int(units[2]))
-    return delta
-
-
-def to_frame(delta):
-    """Converts a time delta or string to a frame index based on the current scene's FPS.
-    Args:
-        delta (timedelta | str): The time delta or string to convert.
-    Returns:
-        int: The corresponding frame index.
-    Raises:
-        AssertionError: If the delta is greater than 1 hour.
-    """
-    if isinstance(delta, str):
-        delta = time(delta)
-
-    assert delta < timedelta(hours=1), "Can only convert up to 1hr to a frame index."
-    return round(ebpy.get_scene().render.fps * delta.total_seconds()) + 1
 
 
 def save_as(file_name: str):

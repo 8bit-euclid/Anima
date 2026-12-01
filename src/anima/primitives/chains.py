@@ -30,7 +30,9 @@ class CurveChain(Curve):
             assert not isinstance(c, Joint), "The curves in a curve chain cannot be joints."
         self._curves: list[type[Curve]] = curves
         self._joints: list[type[Joint]] = []
-        self._cumu_lengths: list[float] = []
+        self._source_curve_cumu_lengths: list[float] = []
+        self._reveal_entity_cumu_lengths: list[float] = []
+        self._reveal_entity_lengths: list[float] = []
         self._curve_0_idx: int = None
         self._curve_1_idx: int = None
 
@@ -63,9 +65,11 @@ class CurveChain(Curve):
         Args:
             width: The width of the curve chain.
         """
+        super().set_width(width)
         for c in self._all_entities:
             c.set_width(width)
         self._update_length()
+        self._refresh_param_state()
 
     def set_bias(self, bias: float):
         """Set the bias of the curve chain.
@@ -73,53 +77,55 @@ class CurveChain(Curve):
         Args:
             bias: The bias of the curve chain.
         """
+        super().set_bias(bias)
         for c in self._all_entities:
             c.set_bias(bias)
         self._update_length()
+        self._refresh_param_state()
 
     def point(self, t: float) -> Vector:
-        """Compute the point on the curve chain associated to the paramater t.
+        """Compute the point at canonical arc-length fraction t along the curve chain.
 
         Args:
-            t: The parameter value.
+            t: The canonical arc-length fraction in [0, 1].
 
         Returns:
             The point on the curve chain associated to the paramater t.
         """
-        crv, _, t = self._compute_curve_info(t)
+        crv, _, t = self._compute_source_curve_info(t)
         return crv.point(t)
 
     def tangent(self, t: float, normalise=False) -> Vector:
-        """Compute the tangent of the curve chain associated to the paramater t.
+        """Compute the tangent at canonical arc-length fraction t.
 
         Args:
-            t: The parameter value.
+            t: The canonical arc-length fraction in [0, 1].
             normalise: Whether to normalise the tangent.
 
         Returns:
             The tangent of the curve chain associated to the paramater t.
         """
-        crv, _, t = self._compute_curve_info(t)
+        crv, _, t = self._compute_source_curve_info(t)
         return crv.tangent(t, normalise)
 
     def normal(self, t: float, normalise=False) -> Vector:
-        """Compute the normal of the curve chain associated to the paramater t.
+        """Compute the normal at canonical arc-length fraction t.
 
         Args:
-            t: The parameter value.
+            t: The canonical arc-length fraction in [0, 1].
             normalise: Whether to normalise the normal.
 
         Returns:
             The normal of the curve chain associated to the paramater t.
         """
-        crv, _, t = self._compute_curve_info(t)
+        crv, _, t = self._compute_source_curve_info(t)
         return crv.normal(t, normalise)
 
     def length(self, t: float = 1.0) -> float:
-        """Compute the length of the curve chain up to the paramater t.
+        """Compute canonical curve length up to fraction t, independent of joints and profile bias.
 
         Args:
-            t: The parameter value. Defaults to 1.0 (full length).
+            t: The canonical length fraction. Defaults to 1.0 (full length).
 
         Returns:
             The length of the curve chain up to the paramater t.
@@ -162,7 +168,7 @@ class CurveChain(Curve):
 
         crv_str = f"_curve_{end_idx}_idx"
         idx_ = getattr(self, crv_str)
-        crv, idx, t = self._compute_curve_info(param)
+        crv, idx, t = self._compute_reveal_entity_info(param)
         crv._set_param(t, end_idx)
         setattr(self, crv_str, idx)
 
@@ -174,6 +180,60 @@ class CurveChain(Curve):
             for c in curves[idx_:idx]:
                 c._set_param(1, end_idx)
 
+        if self.debug():
+            self.validate_param_state()
+
+    def validate_param_state(self, tol: float = 1e-6) -> None:
+        """Assert that the children's parameters agree with the chain's `param_0` and `param_1`.
+
+        `_set_param` only sweeps the curves between the previous and the new curve index, so it relies on
+        every other child already being settled. For each end, children before the chain's current curve
+        index must be at 1, children after it at 0, and the child at the index at the local parameter. This
+        breaks if a child is modified directly, or if lengths change after construction. Joints are skipped
+        because their own `_set_param` overwrites the opposite end's parameter. Called
+        automatically after every parameter change while debugging is on (see `Object.debug_on`).
+
+        Args:
+            tol: The absolute tolerance used when comparing parameters.
+
+        Raises:
+            AssertionError: If a child's parameter, or the stored curve index, is inconsistent.
+        """
+        entities = self._all_entities
+        for end_idx in (0, 1):
+            param = getattr(self, f"_param_{end_idx}")
+            _, expected_idx, expected_t = self._compute_reveal_entity_info(param)
+            idx = getattr(self, f"_curve_{end_idx}_idx")
+            assert idx == expected_idx, (
+                f"{self.name}: stored curve index {idx} for end {end_idx} does not match the index "
+                f"{expected_idx} implied by param {param}."
+            )
+            for i, c in enumerate(entities):
+                if isinstance(c, Joint):
+                    continue
+                expected = 1.0 if i < idx else 0.0 if i > idx else expected_t
+                actual = getattr(c, f"_param_{end_idx}")
+                assert abs(actual - expected) <= tol, (
+                    f"{self.name}: child {i} has param_{end_idx}={actual}, expected {expected}."
+                )
+
+    def _refresh_param_state(self) -> None:
+        """Reapply the current reveal endpoints after canonical entity spans change."""
+        params = (self._param_0, self._param_1)
+        entities = self._all_entities
+        if not entities:
+            return
+        last_idx = len(entities) - 1
+
+        for end_idx, initial_param, initial_idx in ((0, 0.0, 0), (1, 1.0, last_idx)):
+            setattr(self, f"_param_{end_idx}", initial_param)
+            setattr(self, f"_curve_{end_idx}_idx", initial_idx)
+            for entity in entities:
+                entity._set_param(initial_param, end_idx)
+
+        self._set_param(params[0], 0)
+        self._set_param(params[1], 1)
+
     def _update_attachment(self, end_index: int):
         """Update the attachment at the specified end of the curve chain.
 
@@ -183,58 +243,87 @@ class CurveChain(Curve):
         # TODO: Implement attachment update for curve chains.
         super()._update_attachment(end_index)
 
-    def _compute_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
-        """Compute the curve and parameter value associated to the paramater t.
+    def _compute_source_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
+        """Map canonical chain distance to a source curve and its local parameter.
 
         Args:
             param: The parameter value.
 
         Returns:
-            A tuple containing the curve, its index, and the parameter value associated to the paramater t.
+            A tuple containing the source curve, its index, and its local arc-length fraction.
         """
-        cumu_lens = self._cumu_lengths
+        cumu_lens = self._source_curve_cumu_lengths
+        sz = len(cumu_lens)
+
+        arc_len = param * self._length
+        idx = bisect.bisect_left(cumu_lens, arc_len) - 1
+        idx = clip(idx, 0, sz - 1)
+        crv = self._curves[idx]
+        local_len = arc_len - cumu_lens[idx]
+        crv_param = clip(local_len * crv._length_inverse, 0, 1)
+        return crv, idx, crv_param
+
+    def _compute_reveal_entity_info(self, param: float) -> tuple[type[Curve], int, float]:
+        """Map canonical chain distance to a reveal entity and its local parameter."""
+        cumu_lens = self._reveal_entity_cumu_lengths
         sz = len(cumu_lens)
 
         arc_len = param * self._length
         idx = bisect.bisect_left(cumu_lens, arc_len) - 1
         idx = clip(idx, 0, sz - 1)
         crv = self._all_entities[idx]
+        local_len = arc_len - cumu_lens[idx]
+        entity_len = self._reveal_entity_lengths[idx]
 
-        end_offs = crv._compute_end_offset(0, is_distance=True)
-        crv_param = (arc_len + end_offs - cumu_lens[idx]) * crv._length_inverse
-        crv_param = clip(crv_param, 0, 1)
+        if isinstance(crv, Joint):
+            crv_param = local_len / entity_len if entity_len > 0 else 0.0
+        else:
+            start_offset = crv._compute_end_offset(0, is_distance=True)
+            end_offset = crv._compute_end_offset(1, is_distance=True)
+            visible_len = max(crv._length - start_offset - end_offset, 0.0)
+            source_len = start_offset
+            if entity_len > 0:
+                source_len += local_len * visible_len / entity_len
+            crv_param = clip(source_len * crv._length_inverse, 0, 1)
         return crv, idx, crv_param
 
     def _update_length(self):
-        """Update the length, cumulative lengths, and inverse length of the curve chain after a change in width or bias."""
+        """Update canonical chain length allocations after a width or bias change."""
 
-        # Compute and store curve lengths, cumulative lengths, and total length.
+        # Allocate each joint the source-curve distance removed at its two connections.
+        # This keeps chain progress and length independent of the joint path's rendered geometry.
         curves = self._all_entities
         sz = len(curves)
-        self._cumu_lengths = [0] * sz
-        true_len = 0
+        self._source_curve_cumu_lengths = [0] * len(self._curves)
+        self._reveal_entity_cumu_lengths = [0] * sz
+        self._reveal_entity_lengths = [0] * sz
+        joints = set(self._joints)
+        canonical_len = 0
         cumu_len = 0
+        curve_idx = 0
         for i, c in enumerate(curves):
-            # First update length of this curve.
             c._update_length()
 
-            # Update true length (i.e. without joints).
-            l = c._length
-            if not isinstance(c, Joint):
-                true_len += l
+            if isinstance(c, Joint):
+                curve_0, curve_1 = c.connections
+                l = curve_0._compute_end_offset(1, is_distance=True) + curve_1._compute_end_offset(0, is_distance=True)
+            else:
+                self._source_curve_cumu_lengths[curve_idx] = canonical_len
+                canonical_len += c._length
+                curve_idx += 1
+                l = c._length
+                for end_idx, attachment in enumerate(c._attachments()):
+                    if attachment in joints:
+                        l -= c._compute_end_offset(end_idx, is_distance=True)
 
-            # Subtract both end offset lengths from the curve length.
-            for j in range(2):
-                l -= c._compute_end_offset(j, is_distance=True)
-
-            # Update cumulative length.
-            self._cumu_lengths[i] = cumu_len
+            self._reveal_entity_cumu_lengths[i] = cumu_len
+            self._reveal_entity_lengths[i] = l
             cumu_len += l
 
         # Need to override super()._update_length() to avoid a cycle. This is because the latter invokes
         # self.length(), which requires self._length to have already been set.
-        assert math.isclose(cumu_len, true_len, abs_tol=1e-6), (
-            f"Inconsistent total length. Abs Error: {abs(cumu_len - true_len)}"
+        assert math.isclose(cumu_len, canonical_len, abs_tol=1e-6), (
+            f"Inconsistent canonical length. Abs Error: {abs(cumu_len - canonical_len)}"
         )
         self._length = cumu_len
         self._length_inverse = reciprocal(cumu_len)
@@ -269,7 +358,8 @@ class CurveLoop(CurveChain):
 
     Used for representing closed paths like glyph subpath borders. Inherits all
     functionality from CurveChain but validates closure and optionally adds a
-    closing joint between the last and first curves.
+    closing joint between the last and first curves. Its endpoint parameters may
+    be unwrapped beyond [0, 1]; the visible interval then wraps around the loop.
     """
 
     def __init__(
@@ -292,6 +382,8 @@ class CurveLoop(CurveChain):
         Raises:
             AssertionError: If the curves do not form a closed loop.
         """
+        self._applied_geometry: dict[Curve, object] = {}
+
         # Validate closure: last endpoint must match first startpoint
         if curves:
             assert are_vectors_close(curves[-1].point(1), curves[0].point(0)), (
@@ -309,8 +401,159 @@ class CurveLoop(CurveChain):
         # Add closing joint between last and first curve if requested
         if create_joints and len(curves) > 1:
             closing_joint = RoundJoint(curves[-1], curves[0])
+            closing_joint.set_width(width)
+            closing_joint.set_bias(bias)
             self._joints.append(closing_joint)
             self.add_child(closing_joint)
+            self._curve_0_idx = 0
+            self._curve_1_idx = len(self._all_entities) - 1
+            self._update_length()
+        self._apply_loop_params()
+
+    def set_width(self, width: float):
+        """Set loop width and restore joint visibility for the current parameter interval."""
+        super().set_width(width)
+
+    def set_bias(self, bias: float):
+        """Set loop bias and restore joint visibility for the current parameter interval."""
+        super().set_bias(bias)
+
+    def _refresh_param_state(self) -> None:
+        self._apply_loop_params(force=True)
+
+    @property
+    def _all_entities(self) -> list[type[Curve]]:
+        """Return loop curves interleaved with their joints, including the closing joint."""
+        entities = []
+        for i, curve in enumerate(self._curves):
+            entities.append(curve)
+            if i < len(self._joints):
+                entities.append(self._joints[i])
+        return entities
+
+    def _compute_source_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
+        """Map any parameter to a location on the closed loop, wrapping by one turn."""
+        wrapped_param = param if 0.0 < param <= 1.0 else param % 1.0
+        return super()._compute_source_curve_info(wrapped_param)
+
+    def _compute_reveal_entity_info(self, param: float) -> tuple[type[Curve], int, float]:
+        """Map a reveal parameter to a loop entity, wrapping by one turn."""
+        wrapped_param = param if 0.0 < param <= 1.0 else param % 1.0
+        return super()._compute_reveal_entity_info(wrapped_param)
+
+    def _set_param(self, param: float, end_idx: int):
+        """Set an unwrapped endpoint and update the loop's visible curve segment."""
+        Curve._set_param(self, param, end_idx)
+        _, idx, _ = self._compute_reveal_entity_info(param)
+        setattr(self, f"_curve_{end_idx}_idx", idx)
+        self._apply_loop_params()
+        if self.debug():
+            self.validate_param_state()
+
+    def _loop_curve_params(self) -> dict[int, tuple[float, float]]:
+        """Return each curve's local visible interval for the current loop endpoints."""
+        curves = self._curves
+        if not curves:
+            return {}
+
+        total_length = sum(curve._length for curve in curves)
+        if total_length <= 0.0:
+            return {i: (0.0, 0.0) for i in range(len(curves))}
+
+        delta = self._param_1 - self._param_0
+        if delta == 0.0:
+            span = 0.0
+        elif abs(delta) >= 1.0:
+            span = 1.0
+        else:
+            span = delta % 1.0
+
+        if span == 0.0:
+            return {i: (0.0, 0.0) for i in range(len(curves))}
+        if span == 1.0:
+            return {i: (0.0, 1.0) for i in range(len(curves))}
+
+        start = self._param_0 % 1.0
+        result = {}
+        curve_start = 0.0
+        for i, curve in enumerate(curves):
+            curve_end = curve_start + curve._length / total_length
+            overlaps = []
+            for offset in (-1.0, 0.0):
+                overlap_start = max(curve_start, start + offset)
+                overlap_end = min(curve_end, start + span + offset)
+                if overlap_end > overlap_start:
+                    overlaps.append(
+                        (
+                            (overlap_start - curve_start) * total_length / curve._length,
+                            (overlap_end - curve_start) * total_length / curve._length,
+                        )
+                    )
+
+            if overlaps:
+                result[i] = (max(0.0, overlaps[0][0]), min(1.0, overlaps[-1][1]))
+            else:
+                result[i] = (0.0, 0.0)
+            curve_start = curve_end
+        return result
+
+    def _loop_joint_visibility(self) -> list[bool]:
+        """Return whether each joint's corner lies inside the visible loop interval."""
+        curves = self._curves
+        if not self._joints or not curves:
+            return []
+
+        delta = self._param_1 - self._param_0
+        if delta == 0.0:
+            return [False] * len(self._joints)
+        if abs(delta) >= 1.0:
+            return [True] * len(self._joints)
+
+        span = delta % 1.0
+        total_length = sum(curve._length for curve in curves)
+        if total_length <= 0.0:
+            return [False] * len(self._joints)
+        start = self._param_0 % 1.0
+        visibility = []
+        boundary = 0.0
+        for i in range(len(self._joints)):
+            boundary += curves[i]._length / total_length
+            distance = (boundary - start) % 1.0
+            visibility.append(distance <= span or math.isclose(distance, span, abs_tol=1e-9))
+        return visibility
+
+    def _apply_loop_params(self, *, force: bool = False) -> None:
+        """Apply the visible interval to child curves and joints."""
+        from .bezier_spline import BezierSpline
+
+        params = self._loop_curve_params()
+        for i, curve in enumerate(self._curves):
+            start, end = params[i]
+            geometry_changed = not isinstance(curve, BezierSpline) or (
+                self._applied_geometry.get(curve) != curve._length_geometry
+            )
+            if force or geometry_changed or curve.param_0 != start:
+                curve._set_param(start, 0)
+            if force or geometry_changed or curve.param_1 != end:
+                curve._set_param(end, 1)
+            if isinstance(curve, BezierSpline):
+                self._applied_geometry[curve] = curve._length_geometry
+        for joint, visible in zip(self._joints, self._loop_joint_visibility()):
+            face_count = len(joint.object.data.polygons)
+            if visible and face_count != len(joint._frame_faces):
+                joint.set_mesh(joint._frame_points, joint._frame_faces)
+            elif not visible and face_count:
+                joint.set_mesh([], [])
+
+    def validate_param_state(self, tol: float = 1e-6) -> None:
+        """Assert that child curve parameters match the loop's wrapped visible interval."""
+        for i, curve in enumerate(self._curves):
+            expected_start, expected_end = self._loop_curve_params()[i]
+            for end_idx, expected in enumerate((expected_start, expected_end)):
+                actual = getattr(curve, f"_param_{end_idx}")
+                assert abs(actual - expected) <= tol, (
+                    f"{self.name}: child {i} has param_{end_idx}={actual}, expected {expected}."
+                )
 
     @property
     def closed(self) -> bool:

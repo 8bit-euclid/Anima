@@ -13,7 +13,7 @@ from anima.primitives.joints import BevelJoint, MiterJoint, RoundJoint
 from anima.primitives.lines import Line, Ray, Segment
 from anima.primitives.points import Empty, Point
 from anima.primitives.svg_utils import svg_path_to_curves, svg_segment_to_curve
-from tests.test_utils import (
+from tests.utils.test_utils import (
     assert_curve_death_tests,
     assert_curve_endpoints,
     assert_death,
@@ -409,7 +409,7 @@ class TestBezierCurve:
         assert_curve_death_tests(self.curve_simple)
 
 
-class TestBezier:
+class TestBezierSpline:
     def setup_method(self):
         self.spline1 = BezierSpline([(0, 0), (3, 1), (7, -1)])
         self.spline1.set_resolution(100)
@@ -445,7 +445,7 @@ class TestBezier:
         # Right endpoint tangent. Should be horizontal.
         tn = self.spline1.tangent(1.0, normalise=True)
         btn = Vector((1, 0, 0))
-        assert_vectors_equal(tn, btn)
+        assert_vectors_equal(tn, btn, places=12)
 
         # Death tests
         assert_death(self.spline1.tangent, -0.1)
@@ -518,6 +518,25 @@ class TestBezier:
         """Test set_width() method returns self for chaining."""
         spline = BezierSpline([(0, 0), (4, 0)])
         assert_setter_returns_self(spline, "set_width", 2.0)
+
+    @pytest.mark.parametrize(
+        ("bias", "expected_offset"),
+        [(0.0, 0.0), (0.5, -0.05), (-1.0, 0.1)],
+    )
+    def test_set_width_preserves_bias_offset(self, bias, expected_offset):
+        spline = Segment((0, 0), (2, 0), width=0.1, bias=bias)
+
+        spline.set_width(0.2)
+
+        assert spline.object.data.offset == pytest.approx(expected_offset)
+
+    def test_width_then_bias_uses_updated_width_for_offset(self):
+        spline = Segment((0, 0), (2, 0), width=0.1)
+
+        spline.set_width(0.2)
+        spline.set_bias(-1.0)
+
+        assert spline.object.data.offset == pytest.approx(0.1)
 
     def test_set_bias(self):
         """Test set_bias() method returns self for chaining."""
@@ -704,8 +723,10 @@ class TestCurveChain:
         l2 = crv2.length()
         assert_vectors_equal(crv1.point(1), chain.point(l1 / l), places=7)
         assert_vectors_equal(crv2.point(0), chain.point(l1 / l), places=7)
-        assert_vectors_equal(crv2.point(1), chain.point((l1 + l2) / l), places=8)
-        assert_vectors_equal(crv3.point(0), chain.point((l1 + l2) / l), places=8)
+        # Joint paths use Blender's single-precision vectors, so their midpoint
+        # can differ slightly from the original segment endpoints.
+        assert tuple(chain.point((l1 + l2) / l)) == pytest.approx(tuple(crv2.point(1)), rel=0, abs=2e-7)
+        assert tuple(chain.point((l1 + l2) / l)) == pytest.approx(tuple(crv3.point(0)), rel=0, abs=2e-7)
 
     def test_tangent(self):
         # The endpoint tangents should match those of the first and last curves
@@ -762,41 +783,27 @@ class TestCurveChain:
         assert_death(self.chain.length, 1.01)
 
     def test_set_width(self):
-        """Test set_width() propagates to all curves.
-
-        Note: CurveChain.set_width() currently:
-        1. Does NOT return self for chaining (returns None)
-        2. Does NOT update chain.width property (only propagates to child curves)
-        This documents the current behavior.
-        """
+        """Test set_width() updates the chain and all curves."""
         seg1 = Segment((0, 0), (1, 0))
         seg2 = Segment((1, 0), (2, 0))
         chain = CurveChain([seg1, seg2])
         result = chain.set_width(2.0)
-        # CurveChain.set_width() returns None (not self)
         assert result is None
-        # Width is propagated to child curves
+        assert chain.width == 2.0
         assert seg1.width == 2.0
         assert seg2.width == 2.0
 
-    @pytest.mark.skip(reason="Broken after bpy update")
     def test_set_bias(self):
-        """Test set_bias() propagates to all curves.
-
-        Note: CurveChain.set_bias() currently:
-        1. Does NOT return self for chaining (returns None)
-        2. Does NOT update chain.bias property (only propagates to child curves)
-        This documents the current behavior.
-        """
+        """Test set_bias() updates the chain and all curves."""
         seg1 = Segment((0, 0), (1, 0))
         seg2 = Segment((1, 0), (2, 0))
         chain = CurveChain([seg1, seg2])
         result = chain.set_bias(0.5)
-        # CurveChain.set_bias() returns None (not self)
         assert result is None
-        # Bias is propagated to child curves
+        assert chain.bias == 0.5
         assert seg1.bias == 0.5
         assert seg2.bias == 0.5
+        assert chain._joints[0].length() == pytest.approx(0.0)
 
     def test_normal_perpendicular(self):
         """Test that normal is perpendicular to tangent."""
@@ -873,6 +880,12 @@ class TestJoint:
         result = joint.set_bias(0.5)
         assert result is joint
         assert joint.bias == 0.5
+
+    def test_set_bias_preserves_corner_path(self):
+        self.round.set_bias(0.5)
+
+        assert self.round.length() > 0.0
+        assert_vectors_equal(self.round.point(0.5), self.crv1.point(1.0), places=6)
 
 
 class TestBevelJoint:

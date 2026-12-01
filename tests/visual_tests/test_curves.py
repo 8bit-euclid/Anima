@@ -1,20 +1,22 @@
-from anima.animation.updater import Updater
+from datetime import timedelta
+
+from anima.animation.effects import Callback
+from anima.animation.scheduler import Scheduler
 from anima.diagnostics import profiler
 from anima.primitives.bezier_curve import BezierCurve
 from anima.primitives.bezier_spline import BezierSpline
-from anima.primitives.chains import CurveChain
-from anima.primitives.curves import DEFAULT_LINE_WIDTH
+from anima.primitives.chains import CurveChain, CurveLoop
+from anima.primitives.curves import DEFAULT_LINE_WIDTH, NORMAL_LINE_WIDTH
 from anima.primitives.dashed_curves import DashedCurve
 from anima.primitives.endcaps import ArrowEndcap, PointEndcap, RoundEndcap
 from anima.primitives.group import Group
 from anima.primitives.lines import Segment
-from anima.primitives.points import Empty, Point
-from anima.primitives.polytopes import Rectangle
-
-up = Updater()
+from anima.primitives.points import Point
+from anima.scene.background import get_background
 
 
-def test_bezier_splines(end_frame: int, color: str | None = None, paper: Rectangle | None = None):
+def test_bezier_splines(duration: timedelta, color: str | None = None):
+    root = Group(name="BezierSplines")
     bspline = BezierSpline([(0, 0), (3, 1), (7, -1)])
     # bspline = BezierSpline([(0, 0), (1, 0), (7, 0)])
     # bspline.set_width(THIN)
@@ -27,14 +29,6 @@ def test_bezier_splines(end_frame: int, color: str | None = None, paper: Rectang
     bcurve.handle_0 = (ln, ht)
     bcurve.handle_1 = (-ln, ht)
 
-    e = Empty()
-    # e.t = 0.0
-    e["t"] = 0.0
-    e.add_keyframe("t", frame=30, is_custom=True)
-    # e.t = 1.0
-    e["t"] = 1.0
-    e.add_keyframe("t", frame=end_frame, is_custom=True)
-
     # bcurve.attachment_0 = ArrowEndcap()
     bcurve.attachment_0 = PointEndcap()
     bcurve.attachment_1 = ArrowEndcap()
@@ -43,9 +37,6 @@ def test_bezier_splines(end_frame: int, color: str | None = None, paper: Rectang
     bspline.attachment_1 = ArrowEndcap()
     # crv.attachment_0 = RoundEndcap()
     # crv.attachment_1 = RoundEndcap()
-
-    seg_t = Segment((0, 0), (0, 0))
-    seg_n = Segment((0, 0), (0, 0))
 
     p1 = Point(name="Point1")
     p2 = Point(name="Point2")
@@ -60,13 +51,14 @@ def test_bezier_splines(end_frame: int, color: str | None = None, paper: Rectang
     if color is not None:
         bspline.set_palette_color("byrne_euclid", color)
         bcurve.set_palette_color("byrne_euclid", color)
-    if paper is not None:
-        Group([bspline, bcurve, p1, p2], name="Overlays").inherit_textures_from(
-            paper, albedo_mode="modulate", mottling_strength=0.5, ao_strength=1
-        )
+    Group([bspline, bcurve, p1, p2], name=f"{root.name}_overlays", parent=root).inherit_textures_from(
+        get_background(), albedo_mode="modulate", mottling_strength=0.5, ao_strength=1
+    )
 
-    def update(scene):
-        t1 = e["t"]
+    sched = Scheduler()
+
+    def update(u):
+        t1 = u
         t0 = max(0.0, t1 - 0.3)
 
         bcurve.param_0 = t0
@@ -78,18 +70,11 @@ def test_bezier_splines(end_frame: int, color: str | None = None, paper: Rectang
         p1.location.x = bspline.point(t1).x
         p2.location.x = bcurve.point(t1).x
 
-        # length = 0.4
-        # seg_t.spline_point(0).co = pt
-        # seg_t.spline_point(1).co = pt + length * crv.tangent(t, True)
-
-        # seg_n.spline_point(0).co = pt
-        # seg_n.spline_point(1).co = pt + length * crv.normal(t, True)
-
-    # up.add_input_variable(e, '["t"]')
-    up.add_function(update)
+    sched.add_callback(update, duration=duration, name="BezierSplineProgress", with_previous=True)
 
 
-def test_curve_joints(end_frame: int, color: str | None = None, paper: Rectangle | None = None):
+def test_curve_joints(duration: timedelta, color: str | None = None):
+    root = Group(name="CurveJoints")
     c1 = Segment((0.5, -1), (1, 0))
     # c1 = BezierCurve((0, -1), (1, 0))
     # c1.set_handle_0((1, 0))
@@ -120,12 +105,7 @@ def test_curve_joints(end_frame: int, color: str | None = None, paper: Rectangle
             sheen_weight=0.0,
             emission_strength=0.0,
         )
-
-    e = Empty()
-    e["t"] = 0.0
-    e.add_keyframe("t", frame=30, is_custom=True)
-    e["t"] = 1.0
-    e.add_keyframe("t", frame=end_frame, is_custom=True)
+    # chain.bias = -1
 
     # b = 1
     # j1.bias = b
@@ -136,18 +116,15 @@ def test_curve_joints(end_frame: int, color: str | None = None, paper: Rectangle
 
     p = Point()
     # chain.bias = 1
-    if paper is not None:
-        Group([chain, p], name="Overlays").inherit_textures_from(
-            paper, albedo_mode="modulate", mottling_strength=0.5, ao_strength=1
-        )
+    Group([chain, p], name=f"{root.name}_overlays", parent=root).inherit_textures_from(
+        get_background(), albedo_mode="modulate", mottling_strength=0.5, ao_strength=1
+    )
 
     pf = profiler
+    sched = Scheduler()
 
-    def update(scene):
-        # depsgraph = bpy.context.evaluated_depsgraph_get()
-        # e_eval = e.object.evaluated_get(depsgraph)
-        # t = e_eval['t']
-        t1 = e["t"]
+    def update(u):
+        t1 = u
 
         # b = -1 + 2 * t
         # j1.bias = b
@@ -187,10 +164,39 @@ def test_curve_joints(end_frame: int, color: str | None = None, paper: Rectangle
         chain.param_1 = t1
         p.location = chain.point(t1)
 
-    up.add_function(update)
+    sched.add_callback(update, duration=duration, name="CurveJointsProgress", with_previous=True)
 
 
-def test_dashed_curves(end_frame: int, color: str | None = None, paper: Rectangle | None = None):
+def test_curve_loop(duration: timedelta, color: str | None = None) -> None:
+    root = Group(name="CurveLoop")
+    curves = [
+        Segment((-1, -1), (1, -1)),
+        Segment((1, -1), (1, 1)),
+        Segment((1, 1), (-1, 1)),
+        Segment((-1, 1), (-1, -1)),
+    ]
+    loop = CurveLoop(curves, width=NORMAL_LINE_WIDTH, create_joints=True)
+    point = Point(radius=NORMAL_LINE_WIDTH * 1.2)
+    if color is not None:
+        loop.set_palette_color("byrne_euclid", color)
+        point.set_palette_color("byrne_euclid", "yellow1")
+    Group([loop, point], name=f"{root.name}_overlays", parent=root).inherit_textures_from(
+        get_background(), albedo_mode="modulate", mottling_strength=0.5, ao_strength=1
+    ).translate(y=3.5)
+
+    sched = Scheduler()
+
+    def update(u: float) -> None:
+        start = u * 2.0
+        loop.param_0 = start
+        loop.param_1 = start + 0.3
+        point.location = loop.point(start + 0.3)
+
+    sched.add_callback(update, duration=duration, name="CurveLoopProgress", with_previous=True)
+
+
+def test_dashed_curves(duration: timedelta, color: str | None = None) -> None:
+    root = Group(name="DashedCurves")
     width = 1.6 * DEFAULT_LINE_WIDTH
 
     # c1 = Segment((0, -1), (0, 0))
@@ -205,6 +211,7 @@ def test_dashed_curves(end_frame: int, color: str | None = None, paper: Rectangl
     # dashed2 = DashedCurve(curve2, width=width)
     dashed2 = curve2.make_dashed()
     dashed2.width = width
+    root.add(dashed2)
     if color is not None:
         dashed2.set_palette_color("byrne_euclid", color)
         dashed2.set_material_properties(
@@ -217,23 +224,17 @@ def test_dashed_curves(end_frame: int, color: str | None = None, paper: Rectangl
             emission_strength=0.0,
         )
 
-    if paper is not None:
-        dashed2.inherit_textures_from(paper, albedo_mode="modulate", mottling_strength=0.5, ao_strength=1)
+    dashed2.inherit_textures_from(get_background(), albedo_mode="modulate", mottling_strength=0.5, ao_strength=1)
 
     gap2 = dashed2._gap_len / dashed2._length
     dash2 = dashed2._dash_len / dashed2._length
     gap_offs = gap2 / (dash2 + gap2)
     scal2 = 1 / (dash2 + gap2)
 
-    radi = 1.0
-    e = Empty()
-    e["t"] = 0.0
-    e.add_keyframe("t", frame=30, is_custom=True)
-    e["t"] = radi
-    e.add_keyframe("t", frame=end_frame, is_custom=True)
+    sched = Scheduler()
 
-    def updater(scene):
-        t1 = e["t"]
+    def updater(u):
+        t1 = u
         t0 = max(0, t1 - 0.57)
 
         # dashed1.offset = t1
@@ -244,4 +245,4 @@ def test_dashed_curves(end_frame: int, color: str | None = None, paper: Rectangl
         dashed2.param_0 = t0
         dashed2.param_1 = t1
 
-    up.add_function(updater)
+    sched.add_callback(updater, duration=duration, name="DashedCurveProgress", with_previous=True)

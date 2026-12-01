@@ -5,11 +5,13 @@ from abc import ABC
 from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
+from weakref import WeakSet
 
 import bpy
 
 from anima.globals.easybpy import apply_scale
 from anima.globals.general import (
+    _OBJECT_COPY_MEMO,
     LAYER_SPACING,
     Euler,
     Matrix,
@@ -22,13 +24,15 @@ from anima.globals.general import (
     make_active,
     outer_product,
 )
+from anima.layout import Alignment, Direction, _place_next_to
 from anima.materials.material import (
     get_material_color,
+    get_material_opacity,
     get_or_create_material,
     get_palette_color,
     set_material_properties,
 )
-from anima.materials.texture import AlbedoMode, TextureSet, apply_texture_set
+from anima.materials.texture import AlbedoMode, TextureSet, _texture_application, apply_texture_set
 
 
 class Object(ABC):
@@ -47,6 +51,9 @@ class Object(ABC):
         _write_logs (bool): A boolean flag indicating whether to write logs for this object.
         _layer (int): The stacking layer of the object, relative to its parent. Higher layers sit above lower ones.
     """
+
+    # Every live Object, so that `anima.diagnostics.hierarchy` can compare the Anima and Blender trees.
+    _registry: WeakSet[Object] = WeakSet()
 
     def __init__(
         self,
@@ -70,6 +77,7 @@ class Object(ABC):
 
         self._parent: Object | None = None
         self._children: list[Object] = []
+        Object._registry.add(self)
 
         if bl_object is None:
             bl_object = add_object(name=name)
@@ -225,7 +233,12 @@ class Object(ABC):
             child.unhide()
 
     def copy(self) -> Object:
-        """Get a deep copy of this object.
+        """Get a deep copy of this object and its descendants.
+
+        Materials and their animation actions are copied independently from the original,
+        preserving material sharing within the copied hierarchy. Referenced shader node groups
+        and images remain shared. Curve profile dependencies are remapped to
+        copied materials so subsequent profile changes remain independent.
 
         Returns:
             Object: A deep copy of this object.
@@ -289,6 +302,24 @@ class Object(ABC):
             ebpy.apply_location(ref=self.object)
 
     @property
+    def location(self) -> Vector:
+        """Get the object's location.
+
+        Returns:
+            Vector: A 3D vector representing the location in x, y, z dimensions.
+        """
+        return self._bl_object.location
+
+    @location.setter
+    def location(self, loc: tuple[float, float, float] | list[float]) -> None:
+        """Set the object's location.
+
+        Args:
+            loc (tuple or list): A tuple or list of 3 floats representing the location in x, y, z dimensions.
+        """
+        self.set_location(*loc)
+
+    @property
     def layer(self) -> int:
         """Get the object's stacking layer.
 
@@ -311,23 +342,30 @@ class Object(ABC):
         delta = self._bl_object.delta_location
         self._bl_object.delta_location = (delta.x, delta.y, value * LAYER_SPACING)
 
-    @property
-    def location(self) -> Vector:
-        """Get the object's location.
+    def next_to(
+        self,
+        reference: Object,
+        *,
+        direction: Direction = "right",
+        gap: float = 0.5,
+        align: Alignment = "origin",
+    ) -> None:
+        """Position this object next to another without changing either parent.
 
-        Returns:
-            Vector: A 3D vector representing the location in x, y, z dimensions.
-        """
-        return self._bl_object.location
-
-    @location.setter
-    def location(self, loc: tuple[float, float, float] | list[float]) -> None:
-        """Set the object's location.
+        Positions are measured in the shared parent frame. This is a one-time
+        operation; call it again after changing the reference or its geometry.
 
         Args:
-            loc (tuple or list): A tuple or list of 3 floats representing the location in x, y, z dimensions.
+            reference: Object whose measured bounds determine the placement.
+            direction: Direction from the reference to this object.
+            gap: Distance between bounding boxes, in scene units.
+            align: Origin, center, or edge alignment on the cross axis.
+
+        Raises:
+            TypeError: If the reference is not an Object.
+            ValueError: If the objects, geometry, direction, alignment, or gap are unsupported.
         """
-        self.set_location(*loc)
+        _place_next_to(self, reference, direction, gap, align)
 
     # Rotation-related methods ----------------------------------------------------------------------------- #
 
@@ -602,16 +640,20 @@ class Object(ABC):
         coat_roughness: float | None = None,
         sheen_weight: float | None = None,
         emission_strength: float | None = None,
+        opacity: float | None = None,
     ) -> Object:
         """Update the specified color and shader properties of the object's material.
 
         Properties left as None retain their current values. If the object has data but no material,
         a matte one is created first. Objects without data (e.g. a `Group`) only forward the properties to
-        their children.
+        their children. RGBA color sets opacity; use RGB color with `opacity` to set them together.
+
+        Raises:
+            ValueError: If an RGBA color and a separate opacity are both provided.
 
         Args:
-            color (tuple | str, optional): An (r, g, b) or (r, g, b, a) tuple of floats in [0, 1] specifying the color.
-                Alpha defaults to 1.0 if omitted. Alternatively, a string representing the hex color (e.g. "#RRGGBB").
+            color (tuple | str, optional): An RGB or RGBA color. RGBA alpha sets opacity; RGB preserves the existing
+                opacity. Alternatively, a string representing the hex color (e.g. "#RRGGBB").
             roughness (float, optional): The roughness of the material.
             metallic (float, optional): The metallic property of the material.
             specular_ior_level (float, optional): The specular IOR level of the material.
@@ -620,10 +662,13 @@ class Object(ABC):
             coat_roughness (float, optional): The coat roughness of the material.
             sheen_weight (float, optional): The sheen weight of the material.
             emission_strength (float, optional): The emission strength of the material.
+            opacity (float, optional): The opacity of the material, from 0.0 (transparent) to 1.0 (opaque).
 
         Returns:
             Object: This object, after updating its material properties.
         """
+        if isinstance(color, tuple) and len(color) == 4 and opacity is not None:
+            raise ValueError("Pass either an RGBA color or opacity, not both.")
         material_options = {
             "color": color,
             "roughness": roughness,
@@ -634,6 +679,7 @@ class Object(ABC):
             "coat_roughness": coat_roughness,
             "sheen_weight": sheen_weight,
             "emission_strength": emission_strength,
+            "opacity": opacity,
         }
         if self._has_data():
             materials = self._bl_object.data.materials
@@ -658,20 +704,22 @@ class Object(ABC):
         Args:
             textures: The texture maps to apply.
             albedo_mode: "replace", "multiply", "modulate" or "ignore"; see `apply_texture_set`.
-            **options: Further keyword arguments for `apply_texture_set` (e.g. `bump_strength`).
+            **options: Further keyword arguments for `apply_texture_set` (e.g. `bump_strength` or
+                `height_reveal` and `ink_coverage`).
 
         Returns:
             Object: This object.
         """
-        self._texture_set = textures
-        self._texture_options = {"albedo_mode": albedo_mode, **options}
-        if self._has_data():
-            materials = self._bl_object.data.materials
-            if not materials:
-                materials.append(get_or_create_material(f"{self.name}_material"))
-            apply_texture_set(materials[0], textures, albedo_mode=albedo_mode, **options)
-        for child in self.children:
-            child.set_textures(textures, albedo_mode=albedo_mode, **options)
+        with _texture_application():
+            if self._has_data():
+                materials = self._bl_object.data.materials
+                if not materials:
+                    materials.append(get_or_create_material(f"{self.name}_material"))
+                apply_texture_set(materials[0], textures, albedo_mode=albedo_mode, **options)
+            for child in self.children:
+                child.set_textures(textures, albedo_mode=albedo_mode, **options)
+            self._texture_set = textures
+            self._texture_options = {"albedo_mode": albedo_mode, **options}
         return self
 
     def inherit_textures_from(self, other: Object, *, albedo_mode: AlbedoMode = "modulate", **options: Any) -> Object:
@@ -703,8 +751,8 @@ class Object(ABC):
         """Set only the object's material color. Convenience wrapper around set_material_properties().
 
         Args:
-            color (tuple | str): An (r, g, b) or (r, g, b, a) tuple of floats in [0, 1] specifying the color.
-                Alpha defaults to 1.0 if omitted. Alternatively, a string representing the hex color (e.g. "#RRGGBB").
+            color (tuple | str): An RGB or RGBA color. RGBA alpha sets opacity; RGB preserves the existing opacity.
+                Alternatively, a string representing the hex color (e.g. "#RRGGBB").
         """
         return self.set_material_properties(color=color)
 
@@ -730,8 +778,7 @@ class Object(ABC):
         """Get the object's color.
 
         Returns:
-            tuple: The (r, g, b, a) color of the object's first assigned material, or None if it has no
-                material.
+            tuple: The (r, g, b, opacity) color of the object's first assigned material, or None if it has no material.
         """
         if not self._has_data() or not self._bl_object.data.materials:
             return None
@@ -742,12 +789,40 @@ class Object(ABC):
         """Set the object's color.
 
         Args:
-            color (tuple | str): An (r, g, b) or (r, g, b, a) tuple of floats in [0, 1] specifying the color,
-                or a string representing the hex color (e.g. "#RRGGBB"). Alpha defaults to 1.0 if omitted.
+            color (tuple | str): An RGB or RGBA color, or a hex color string. RGBA alpha sets opacity.
         """
         self.set_color(color)
 
     # Property getters/setters for underlying blender object attributes ------------------------------------ #
+
+    def set_opacity(self, opacity: float) -> Object:
+        """Set the opacity of the object's material and those of its children. Convenience wrapper around
+        set_material_properties().
+
+        Args:
+            opacity (float): The opacity, from 0.0 (transparent) to 1.0 (opaque).
+
+        Returns:
+            Object: This object.
+        """
+        return self.set_material_properties(opacity=opacity)
+
+    @property
+    def opacity(self) -> float | None:
+        """Get the object's opacity.
+
+        Returns:
+            float: The opacity of the object's first assigned material, from 0.0 (transparent) to 1.0
+                (opaque), or None if it has no material.
+        """
+        if not self._has_data() or not self._bl_object.data.materials:
+            return None
+        return get_material_opacity(self._bl_object.data.materials[0])
+
+    @opacity.setter
+    def opacity(self, opacity: float) -> None:
+        """Set the object's opacity (see `set_opacity`)."""
+        self.set_opacity(opacity)
 
     @property
     def name(self) -> str:
@@ -871,8 +946,18 @@ class Object(ABC):
             setattr(new_copy, attr, None)
 
         # Copy Blender object manually.
-        new_copy._bl_object = deepcopy_object(self.object)
+        new_copy._bl_object = deepcopy_object(self.object, memo=memo)
+        Object._registry.add(new_copy)
 
+        # The copy starts detached, and its copied children must hang off the copy, not the original.
+        new_copy._bl_object.parent = None
+        for child in new_copy._children:
+            child._parent = new_copy
+            child._bl_object.parent = new_copy._bl_object
+
+        from .curve_containment import _retarget_copied_bodies
+
+        _retarget_copied_bodies(new_copy, memo[id(_OBJECT_COPY_MEMO)])
         return new_copy
 
     def _deepcopy_excluded_attrs(self) -> set[str]:
@@ -914,7 +999,8 @@ class Object(ABC):
         Args:
             val (bool): True if the object should be visible in the viewport, else False.
         """
-        self._bl_object.hide_viewport = not val
+        if self._bl_object.hide_viewport != (not val):
+            self._bl_object.hide_viewport = not val
 
     def _set_render_visibility(self, val: bool) -> None:
         """Sets the object's visibility in the render.
@@ -922,7 +1008,8 @@ class Object(ABC):
         Args:
             val (bool): True if the object should be visible in the render, else False.
         """
-        self._bl_object.hide_render = not val
+        if self._bl_object.hide_render != (not val):
+            self._bl_object.hide_render = not val
 
     def _log_info(self, visitor: Callable[[Object], Any]) -> None:
         """Logs information about the object using the provided visitor function.
