@@ -46,7 +46,62 @@ class TestFlattenCubicBezier:
         coarse = flatten_cubic_bezier(*QUARTER, math.radians(30))
         fine = flatten_cubic_bezier(*QUARTER, math.radians(5))
         assert len(fine) > len(coarse) >= 3
-        assert len(fine) == 18
+
+    def test_concentrated_curvature_respects_tangent_rotation_limit(self):
+        curve = ((0.0, 0.0), (1.0, 0.0), (1.0, 0.01), (0.0, 0.01))
+        max_turning_angle = math.radians(3)
+        points = [*flatten_cubic_bezier(*curve, max_turning_angle), curve[3]]
+
+        def point_at(t):
+            s = 1.0 - t
+            return (
+                s**3 * curve[0][0] + 3 * s**2 * t * curve[1][0] + 3 * s * t**2 * curve[2][0] + t**3 * curve[3][0],
+                s**3 * curve[0][1] + 3 * s**2 * t * curve[1][1] + 3 * s * t**2 * curve[2][1] + t**3 * curve[3][1],
+            )
+
+        parameters = []
+        for point in points:
+            low, high = 0.0, 1.0
+            for _ in range(60):
+                middle = (low + high) / 2
+                if point_at(middle)[1] < point[1]:
+                    low = middle
+                else:
+                    high = middle
+            parameters.append((low + high) / 2)
+
+        for start, stop in zip(parameters, parameters[1:]):
+            t = np.linspace(start, stop, 257)
+            s = 1.0 - t
+            tangent = 3 * (
+                (s * s)[:, None] * (np.array(curve[1]) - curve[0])
+                + (2 * s * t)[:, None] * (np.array(curve[2]) - curve[1])
+                + (t * t)[:, None] * (np.array(curve[3]) - curve[2])
+            )
+            heading = np.unwrap(np.arctan2(tangent[:, 1], tangent[:, 0]))
+            turning = np.sum(np.abs(np.diff(heading)))
+            assert turning <= max_turning_angle + 1e-8
+
+    def test_cusp_is_a_subdivision_boundary(self):
+        cusp_t = 0.3712345
+        curve = (
+            (0.0, 0.0),
+            (-cusp_t, 0.0),
+            (0.5 - 2 * cusp_t, 0.0),
+            (1.5 - 3 * cusp_t, 0.0),
+        )
+        s = 1.0 - cusp_t
+        cusp = (
+            s**3 * curve[0][0]
+            + 3 * s**2 * cusp_t * curve[1][0]
+            + 3 * s * cusp_t**2 * curve[2][0]
+            + cusp_t**3 * curve[3][0],
+            0.0,
+        )
+
+        points = flatten_cubic_bezier(*curve, math.radians(3))
+
+        assert any(np.allclose(point, cusp, rtol=0.0, atol=1e-12) for point in points)
 
     def test_points_lie_on_curve(self):
         pts = np.array(flatten_cubic_bezier(*QUARTER, math.radians(5)))
