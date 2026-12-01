@@ -263,7 +263,8 @@ class Scheduler:
             actions = self._by_target.get(key)
             if not actions:
                 continue
-            controlling = next((action for action in reversed(actions) if action.start_frame <= frame), actions[0])
+            ordered = sorted(actions, key=lambda action: action.start_frame)
+            controlling = next((action for action in reversed(ordered) if action.start_frame <= frame), ordered[0])
             if self._driver.get(key) is not controlling:
                 controlling.invalidate()
                 self._driver[key] = controlling
