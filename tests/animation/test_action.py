@@ -374,6 +374,17 @@ class TestHandlers:
         Scheduler().reset()
         assert Scheduler().actions == []
 
+    def test_loading_another_file_resets_scheduled_actions(self):
+        scheduler = Scheduler()
+        scheduler.wait(frames(5))
+        scheduler.add_action(enter_draw(make_segment(), frames(9)))
+
+        assert scheduler_module._reset_scheduler_before_file_load in bpy.app.handlers.load_pre
+        scheduler_module._reset_scheduler_before_file_load("")
+
+        assert scheduler.actions == []
+        assert scheduler.end_time == timedelta(0)
+
 
 def test_scheduler_is_a_singleton_that_dispatches_frame_changes():
     assert Scheduler() is Scheduler()
