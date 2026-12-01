@@ -103,7 +103,7 @@ def create_mesh(name: str, verts, faces=None, edges=None):
 
 
 def link_object(obj):
-    bpy.data.collections["Collection"].objects.link(obj)
+    bpy.context.collection.objects.link(obj)
 
 
 def add_object(name: str = "Object", data=None, parent=None):

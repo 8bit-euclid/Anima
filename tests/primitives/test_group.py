@@ -20,6 +20,25 @@ def _rect(name):
     return Rectangle(1, 1, name=f"pytest_{name}")
 
 
+def test_group_links_its_empty_to_the_active_collection():
+    scene = bpy.context.scene
+    collection = bpy.data.collections.new("pytest_active_collection")
+    scene.collection.children.link(collection)
+    view_layer = bpy.context.view_layer
+    original_layer_collection = view_layer.active_layer_collection
+
+    try:
+        active_layer_collection = next(
+            layer for layer in view_layer.layer_collection.children if layer.collection == collection
+        )
+        view_layer.active_layer_collection = active_layer_collection
+        group = Group(name="pytest_group")
+        assert group.object.name in collection.objects
+    finally:
+        view_layer.active_layer_collection = original_layer_collection
+        bpy.data.collections.remove(collection, do_unlink=True)
+
+
 def test_group_is_dataless_with_hidden_axes():
     group = Group(name="pytest_group")
     assert group.object.type == "EMPTY"

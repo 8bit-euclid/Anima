@@ -53,6 +53,7 @@ class Scheduler:
         self._cursor = timedelta(0)
         self._previous_start = timedelta(0)
         bpy.app.handlers.frame_change_pre.append(_dispatch_frame_change)
+        bpy.app.handlers.load_pre.append(_reset_scheduler_before_file_load)
         self._initialized = True
 
     @property
@@ -262,7 +263,8 @@ class Scheduler:
             actions = self._by_target.get(key)
             if not actions:
                 continue
-            controlling = next((action for action in reversed(actions) if action.start_frame <= frame), actions[0])
+            ordered = sorted(actions, key=lambda action: action.start_frame)
+            controlling = next((action for action in reversed(ordered) if action.start_frame <= frame), ordered[0])
             if self._driver.get(key) is not controlling:
                 controlling.invalidate()
                 self._driver[key] = controlling
@@ -290,3 +292,11 @@ def _dispatch_frame_change(scene: bpy.types.Scene, *_: object) -> None:
     scheduler = Scheduler._instance
     if scheduler is not None:
         scheduler._on_frame_change(scene)
+
+
+@bpy.app.handlers.persistent
+def _reset_scheduler_before_file_load(*_: object) -> None:
+    """Forget scheduled actions before Blender frees the current file's datablocks."""
+    scheduler = Scheduler._instance
+    if scheduler is not None:
+        scheduler.reset()

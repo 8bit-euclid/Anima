@@ -284,6 +284,25 @@ class TestScheduler:
             at(frame)
             assert segment.param_1 == pytest.approx(expected)
 
+    def test_moving_action_keys_reorders_the_controller(self):
+        segment = make_segment()
+        scheduler = Scheduler()
+        wait_until(10)
+        first = enter_draw(segment, frames(20), preset=FCurvePreset.LINEAR)
+        scheduler.add_action(first)
+        wait_until(30)
+        second = enter_draw(segment, frames(20), value_range=(0.25, 1.0), preset=FCurvePreset.LINEAR)
+        scheduler.add_action(second)
+
+        for keyframe in first.track.fcurve.keyframe_points:
+            keyframe.co.x += 40
+        first.track.fcurve.update()
+
+        at(20)
+        assert segment.param_1 == pytest.approx(0.25)
+        at(60)
+        assert segment.param_1 == pytest.approx(0.5)
+
     def test_enter_then_exit(self):
         mesh = make_mesh()
         scheduler = Scheduler()
@@ -373,6 +392,17 @@ class TestHandlers:
         Scheduler().add_action(enter_draw(make_segment(), frames(9)))
         Scheduler().reset()
         assert Scheduler().actions == []
+
+    def test_loading_another_file_resets_scheduled_actions(self):
+        scheduler = Scheduler()
+        scheduler.wait(frames(5))
+        scheduler.add_action(enter_draw(make_segment(), frames(9)))
+
+        assert scheduler_module._reset_scheduler_before_file_load in bpy.app.handlers.load_pre
+        scheduler_module._reset_scheduler_before_file_load("")
+
+        assert scheduler.actions == []
+        assert scheduler.end_time == timedelta(0)
 
 
 def test_scheduler_is_a_singleton_that_dispatches_frame_changes():
