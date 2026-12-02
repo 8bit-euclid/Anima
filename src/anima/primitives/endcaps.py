@@ -62,6 +62,7 @@ class PointEndcap(Endcap, Mesh):
         super().__init__(bl_object=bl_obj, name=name)
 
     def offset_distance(self):
+        """Return the distance this endcap extends beyond the curve endpoint."""
         return 0.0
 
 
@@ -105,6 +106,7 @@ class RoundEndcap(Endcap, Mesh):
         self.unhide()
 
     def offset_distance(self):
+        """Return the distance this endcap extends beyond the curve endpoint."""
         return 0.0
 
 
@@ -137,4 +139,5 @@ class ArrowEndcap(Endcap, Mesh):
         self.unhide()
 
     def offset_distance(self):
+        """Return the distance this endcap extends beyond the curve endpoint."""
         return self.height_1

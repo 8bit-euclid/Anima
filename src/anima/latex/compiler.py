@@ -13,6 +13,7 @@ class Compiler(ABC):
 
     @abstractmethod
     def compile(self, tex_file: str | Path | TeXDocument) -> str:
+        """Compile a TeX document and return the generated file path."""
         pass
 
 

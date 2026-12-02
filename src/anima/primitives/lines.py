@@ -5,6 +5,8 @@ from .curves import DEFAULT_LINE_WIDTH
 
 
 class Segment(BezierCurve):
+    """A straight curve between two points."""
+
     def __init__(
         self,
         point_0,
@@ -33,6 +35,8 @@ class Segment(BezierCurve):
 
 
 class Ray(Segment):
+    """A long straight segment starting at a point in a given direction."""
+
     def __init__(self, point, direction, width=DEFAULT_LINE_WIDTH, bias=0.0, name="Ray", **kwargs):
         pt_0 = make_3d_vector(point)
         pt_1 = pt_0 + 100.0 * make_3d_vector(direction)
@@ -40,6 +44,8 @@ class Ray(Segment):
 
 
 class Line(Segment):
+    """A long straight segment aligned with a direction and passing through a point."""
+
     def __init__(
         self,
         point,

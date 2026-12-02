@@ -9,6 +9,7 @@ from anima.utils.project import validate_project_configuration
 
 
 def main():
+    """Install the project's dependencies into Blender's Python environment."""
     validate_project_configuration()
 
     # Parse dependencies from pyproject.toml and get blender Python path

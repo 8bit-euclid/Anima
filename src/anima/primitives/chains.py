@@ -8,6 +8,8 @@ from .joints import Joint, RoundJoint
 
 
 class CurveChain(Curve):
+    """A sequence of connected curves treated as one curve object."""
+
     def __init__(
         self,
         curves: list[type[Curve]],

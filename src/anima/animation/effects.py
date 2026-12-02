@@ -185,6 +185,7 @@ class Together(Effect):
         self._uses_elapsed = any(effect._uses_elapsed for effect in self.effects)
 
     def invalidate(self) -> None:
+        """Invalidate this effect and all its child effects."""
         super().invalidate()
         for effect in self.effects:
             effect.invalidate()
@@ -239,6 +240,7 @@ class Stagger(Effect):
             self._windows[index] = windows[place]
 
     def invalidate(self) -> None:
+        """Invalidate this effect and all its child effects."""
         super().invalidate()
         for effect in self.effects:
             effect.invalidate()
@@ -282,6 +284,7 @@ class Phase(Effect):
                 raise ValueError(f"A phase window must satisfy 0 <= start <= stop <= 1: {phase[1:]}.")
 
     def invalidate(self) -> None:
+        """Invalidate this effect and all effects in its phases."""
         super().invalidate()
         for phase in self.phases:
             phase.effect.invalidate()

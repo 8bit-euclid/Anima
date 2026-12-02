@@ -15,6 +15,8 @@ from anima.utils.subprocess import SubprocessManager
 
 
 class BlenderInputMonitor:
+    """Monitor terminal input for hotkeys that control the Blender subprocess."""
+
     def __init__(self, subproc_manager: SubprocessManager):
         self._socket = BlenderSocketClient()
         self._listener_thread = None

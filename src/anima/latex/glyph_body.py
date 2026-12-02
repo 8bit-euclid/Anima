@@ -55,6 +55,8 @@ class MeshQuality:
 
 
 class GlyphBody(Mesh):
+    """A triangulated mesh generated from an SVG path outline."""
+
     def __init__(
         self,
         outline: svgtools.Path,

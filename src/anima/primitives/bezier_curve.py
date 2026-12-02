@@ -4,6 +4,8 @@ from anima.primitives.curves import DEFAULT_LINE_WIDTH
 
 
 class BezierCurve(BezierSpline):
+    """A curve object representing a single cubic Bezier segment."""
+
     def __init__(
         self,
         point_0: Vector | tuple,

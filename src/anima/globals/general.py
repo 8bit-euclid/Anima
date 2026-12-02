@@ -24,6 +24,7 @@ _OBJECT_COPY_MEMO = object()
 
 
 def clip(val: int | float, min_val: int | float, max_val: int | float):
+    """Limit a value to the inclusive range from `min_val` to `max_val`."""
     assert min_val <= max_val, (
         f"Minimum value must be less than or equal to maximum value. {val} [{min_val}, {max_val}]"
     )
@@ -31,22 +32,27 @@ def clip(val: int | float, min_val: int | float, max_val: int | float):
 
 
 def reciprocal(val: int | float, if_val_0: int | float = 0):
+    """Return the reciprocal of `val`, or `if_val_0` when `val` is near zero."""
     return 1 / val if not math.isclose(val, 0) else if_val_0
 
 
 def assert_2d(dim):
+    """Assert that `dim` is 2."""
     assert dim == 2, "Can only handle 2D, currently."
 
 
 def make_2d_vector(v=(0, 0)):
+    """Convert a vector-like value to a two-dimensional vector."""
     return Vector(v).resized(2)
 
 
 def make_3d_vector(v=(0, 0, 0)):
+    """Convert a vector-like value to a three-dimensional vector."""
     return Vector(v).resized(3)
 
 
 def rotate_90(vector: Vector, clockwise=False):
+    """Rotate a 2D vector by 90 degrees in the selected direction."""
     assert math.isclose(0, vector.z), "This only applies in 2D."
 
     x = -vector.y
@@ -59,6 +65,7 @@ def rotate_90(vector: Vector, clockwise=False):
 
 
 def outer_product(a: Vector | tuple, b: Vector | tuple) -> Matrix:
+    """Return the 3D outer product of two vector-like values."""
     A = Vector(a).resized(3)
     B = Vector(b).resized(3)
     return Matrix(
@@ -76,6 +83,7 @@ def are_vectors_close(
     rel_tol: float = DEFAULT_RELATIVE_SMALL,
     abs_tol: float = DEFAULT_ABSOLUTE_SMALL,
 ):
+    """Compare corresponding vector components using the supplied tolerances."""
     for a_1, a_2 in zip(v_1, v_2):
         if not math.isclose(a_1, a_2, rel_tol=rel_tol, abs_tol=abs_tol):
             return False
@@ -103,10 +111,12 @@ def create_mesh(name: str, verts, faces=None, edges=None):
 
 
 def link_object(obj):
+    """Link a Blender object to the active collection."""
     bpy.context.collection.objects.link(obj)
 
 
 def add_object(name: str = "Object", data=None, parent=None):
+    """Create and link a Blender object, optionally with data and a parent."""
     if data is None:
         data = bpy.data.meshes.new(name=name)  # Create empty mesh
     obj = bpy.data.objects.new(name, data)
@@ -116,6 +126,7 @@ def add_object(name: str = "Object", data=None, parent=None):
 
 
 def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None):
+    """Copy a Blender object along with its data and material assignments."""
     if obj is None:
         return None
     if memo is None:
@@ -175,6 +186,7 @@ def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None):
 
 
 def add_empty(name="Empty", location=(0, 0, 0), parent=None):
+    """Create and link an empty Blender object at `location`."""
     obj = bpy.data.objects.new(name, None)
     obj.empty_display_type = "CIRCLE"
     obj.empty_display_size = 0.001
@@ -185,21 +197,25 @@ def add_empty(name="Empty", location=(0, 0, 0), parent=None):
 
 
 def make_active(obj):
+    """Select `obj` and make it the active Blender object."""
     bpy.context.view_layer.objects.active = obj
     deselect_all()
     obj.select_set(True)
 
 
 def active_object():
+    """Return the active object in the current Blender view layer."""
     return bpy.context.view_layer.objects.active
 
 
 def deselect_all():
+    """Deselect all Blender objects and clear the active object."""
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = None
 
 
 def hide_relationship_lines():
+    """Hide relationship lines in the first 3D viewport of the current screen."""
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             space = area.spaces.active
@@ -208,6 +224,7 @@ def hide_relationship_lines():
 
 
 def add_empty_hook(name, parent, vertex_index):
+    """Create a hidden hook empty for one vertex of a Blender object."""
     hook = ebpy.add_hook(parent)
     hook.object = add_empty(name, parent.data.vertices[vertex_index].co)
     hook.object.parent = parent
@@ -218,6 +235,7 @@ def add_empty_hook(name, parent, vertex_index):
 
 
 def add_line_segment(name: str, point_0, point_1):
+    """Create a Blender curve object containing one straight Bezier segment."""
     # Create a new curve object
     curve_data = bpy.data.curves.new(name=name, type="CURVE")
     curve_data.dimensions = "3D"
@@ -233,16 +251,19 @@ def add_line_segment(name: str, point_0, point_1):
 
 
 def add_circle(radius: float = 1, centre=(0, 0, 0)):
+    """Create a NURBS circle and return it as the active Blender object."""
     bpy.ops.curve.primitive_nurbs_circle_add(radius=radius, location=centre, scale=(1, 1, 1))
     return active_object()
 
 
 def add_square(size: float = 1, location=(0, 0, 0)):
+    """Create a square plane and return it as the active Blender object."""
     bpy.ops.mesh.primitive_plane_add(size=size, location=location)
     return active_object()
 
 
 def add_rectangle(length: float = 1, width: float = 1, location=(0, 0, 0)) -> bpy.types.Object:
+    """Create a rectangle with the requested dimensions and location."""
     add_square(size=1, location=location)
     rect = active_object()
     rect.scale = (length, width, 1)
@@ -251,11 +272,13 @@ def add_rectangle(length: float = 1, width: float = 1, location=(0, 0, 0)) -> bp
 
 
 def add_cube(size: float = 1, location=(0, 0, 0)) -> bpy.types.Object:
+    """Create a cube and return it as the active Blender object."""
     bpy.ops.mesh.primitive_cube_add(size=size, location=location)
     return active_object()
 
 
 def add_cuboid(length: float, width: float, height: float, location=(0, 0, 0)) -> bpy.types.Object:
+    """Create a cuboid with the requested dimensions and location."""
     cube = add_cube(size=1, location=location)
     cube.scale = (length, width, height)
     ebpy.apply_scale(cube)
@@ -372,6 +395,7 @@ def enable_print():
 
 
 def has_instance_variable(obj, name):
+    """Return whether `name` is a non-callable instance attribute on `obj`."""
     if not hasattr(obj, name):
         return False
 

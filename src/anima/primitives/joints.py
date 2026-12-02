@@ -107,28 +107,35 @@ class Joint(Attachment, Curve, Mesh):
             shared_parent.add_child(self)
 
     def set_width(self, width: float):
+        """Set the joint width, rebuild its geometry, and return this joint."""
         self._width = width
         self._update_geometry()
         return self
 
     def set_bias(self, bias: float):
+        """Set the joint bias, rebuild its geometry, and return this joint."""
         self._bias = bias
         self._update_geometry()
         return self
 
     def point(self, t: float) -> Vector:
+        """Return a point on the joint path at parameter `t`."""
         return self._path.point(t)
 
     def tangent(self, t: float, normalise=False) -> Vector:
+        """Return the joint path tangent at `t`, optionally as a unit vector."""
         return self._path.tangent(t, normalise)
 
     def normal(self, t: float, normalise=False) -> Vector:
+        """Return the joint path normal at `t`, optionally as a unit vector."""
         return self._path.normal(t, normalise)
 
     def length(self, u: float = 1.0) -> float:
+        """Return the joint path length up to parameter `u`."""
         return self._path.length(u)
 
     def offset_distance(self):
+        """Return the joint's current offset distance."""
         return self._offset_distance
 
     def _apply_width_profile(self, image: bpy.types.Image) -> None:

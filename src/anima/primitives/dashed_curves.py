@@ -11,6 +11,8 @@ from .curves import DEFAULT_DASH_LENGTH, DEFAULT_GAP_LENGTH, DEFAULT_LINE_WIDTH,
 
 
 class DashedCurve(Curve):
+    """Render a base curve as a repeated sequence of dashes and gaps."""
+
     @dataclass
     class Dash:
         curve: type[Curve] = field(default=None)
@@ -51,14 +53,17 @@ class DashedCurve(Curve):
         self._base_curve.hide()
 
     def auto_adjust(self):
+        """Perform no automatic adjustment."""
         pass
 
     def set_width(self, width: float):
+        """Set the width of this curve and each generated dash."""
         super().set_width(width)
         for d in self._dashes:
             d.curve.width = width
 
     def set_bias(self, bias: float):
+        """Set the bias of this curve and each generated dash."""
         super().set_bias(bias)
         for d in self._dashes:
             d.curve.bias = bias
@@ -70,15 +75,19 @@ class DashedCurve(Curve):
         self._update_param_1()
 
     def point(self, t: float) -> Vector:
+        """Return the point on the base curve at parameter `t`."""
         return self._base_curve.point(t)
 
     def tangent(self, t: float, normalise=False) -> Vector:
+        """Return the base curve's tangent at `t`, optionally as a unit vector."""
         return self._base_curve.tangent(t, normalise)
 
     def normal(self, t: float, normalise=False) -> Vector:
+        """Return the base curve's normal at `t`, optionally as a unit vector."""
         return self._base_curve.normal(t, normalise)
 
     def length(self, t: float = 1.0) -> float:
+        """Return the base curve's length up to parameter `t`."""
         return self._base_curve.length(t)
 
     # Property getters/setters ----------------------------------------------------------------------------- #
