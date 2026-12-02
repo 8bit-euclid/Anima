@@ -112,7 +112,7 @@ def read_tex_cache(cache_root: Path, key: str) -> CachedTexOutputs | None:
 
     Returns:
         The validated outputs, or ``None`` if the entry is missing, unreadable, or invalid.
-    """
+    """  # noqa: DOC501
     path = _entry_path(cache_root, key)
     try:
         if path.stat().st_size > _MAX_ENTRY_BYTES:

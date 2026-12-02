@@ -44,6 +44,7 @@ def get_palette_color(palette: str, color_name: str) -> RGB | RGBA:
 
     Raises:
         KeyError: If the palette or color name does not exist.
+        TypeError: If a palette entry is not a valid colour value.
     """
     color = PALETTES[palette][color_name]
     if isinstance(color, str):
@@ -89,6 +90,9 @@ def create_color_material(
     """Get or create a material with the given name and set its color and shader properties.
 
     Properties left as None keep their current values (or the matte defaults for a new material).
+
+    Returns:
+        The material with the requested shader properties.
     """
     mat = get_or_create_material(name)
     set_material_properties(
@@ -180,6 +184,9 @@ def set_material_properties(
         emission_strength: Strength of the (color-matched) emission.
         opacity: Overall surface opacity, from 0.0 (transparent) to 1.0 (opaque). Multiplies any curve-width
             opacity profile or texture-based ink coverage. Do not pass with RGBA color.
+
+    Raises:
+        ValueError: If both an RGBA color and a separate opacity are supplied.
     """
     has_color_alpha = isinstance(color, tuple) and len(color) == 4
     if has_color_alpha and opacity is not None:
@@ -332,6 +339,9 @@ def to_rgba(color: RGB | RGBA | RGB8 | RGBA8 | HEX) -> RGBA:
 
     Returns:
         The (r, g, b, a) equivalent of the given color in normalized float form.
+
+    Raises:
+        TypeError: If `color` is not a supported color value.
     """
     if _is_hex_str(color):
         color = hex_to_rgb(color)
@@ -380,6 +390,9 @@ def srgb_to_linear_rgba(color: RGB | RGBA) -> RGBA:
 
     Returns:
         The (r, g, b, a) equivalent of the given color in linear color space.
+
+    Raises:
+        TypeError: If `color` is not an RGB or RGBA tuple of floats in [0, 1].
     """
     if not (_is_rgb_tuple(color, min_value=0.0, max_value=1.0) or _is_rgba_tuple(color, min_value=0.0, max_value=1.0)):
         raise TypeError("Expected an RGB or RGBA tuple")
@@ -396,6 +409,10 @@ def hex_to_rgb(hex_color: HEX) -> RGB:
 
     Returns:
         The corresponding RGB tuple with normalized float values.
+
+    Raises:
+        TypeError: If `hex_color` is not a string.
+        ValueError: If `hex_color` is not a six-digit hexadecimal color.
     """
     if not _is_hex_str(hex_color):
         if not isinstance(hex_color, str):

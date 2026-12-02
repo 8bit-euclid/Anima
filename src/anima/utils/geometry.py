@@ -113,6 +113,9 @@ def flatten_cubic_bezier(
 
     Returns:
         The (x, y) sample points along the curve, starting with `p0`.
+
+    Raises:
+        ValueError: If `max_turning_angle` is not positive.
     """
     if max_turning_angle <= 0:
         raise ValueError("max_turning_angle must be positive")

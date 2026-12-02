@@ -29,6 +29,9 @@ class Polygon(Mesh):
             location (Sequence[float], optional): The location of the polygon. Defaults to (0, 0, 0).
             name (str, optional): The name of the polygon. Defaults to "Polygon".
             parent (Object | None, optional): The parent object. Defaults to None.
+
+        Raises:
+            ValueError: If fewer than three vertices are supplied or a vertex does not have two or three coordinates.
         """
         if len(vertices) < 3:
             raise ValueError("A polygon must have at least 3 vertices.")
@@ -62,6 +65,9 @@ class Triangle(Polygon):
             location (Sequence[float], optional): The location of the triangle. Defaults to (0, 0, 0).
             name (str, optional): The name of the triangle. Defaults to "Triangle".
             parent (Object | None, optional): The parent object. Defaults to None.
+
+        Raises:
+            ValueError: If the input does not contain exactly three vertices.
         """
         if len(vertices) != 3:
             raise ValueError("A triangle must have exactly 3 vertices.")
@@ -88,6 +94,9 @@ class Rectangle(Polygon):
             location (Sequence[float], optional): The location of the rectangle. Defaults to (0, 0, 0).
             name (str, optional): The name of the rectangle. Defaults to "Rectangle".
             parent (Object | None, optional): The parent object. Defaults to None.
+
+        Raises:
+            ValueError: If `length` or `width` is not positive.
         """
         if length <= 0:
             raise ValueError("Rectangle length must be greater than 0.")
@@ -123,6 +132,9 @@ class Square(Rectangle):
             location (Sequence[float], optional): The location of the square. Defaults to (0, 0, 0).
             name (str, optional): The name of the square. Defaults to "Square".
             parent (Object | None, optional): The parent object. Defaults to None.
+
+        Raises:
+            ValueError: If `side` is not positive.
         """
         if side <= 0:
             raise ValueError("Square side length must be greater than 0.")

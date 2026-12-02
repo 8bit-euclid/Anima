@@ -49,6 +49,9 @@ def run_lesson(
             sequence (or a single test frame) into the request's paths instead of starting viewport playback.
             Encoding to video is done separately by `anima.utils.encode`. When Blender runs headless
             (`bpy.app.background`), the socket server and all viewport/UI setup are skipped.
+
+    Raises:
+        ValueError: If the render request specifies an unsupported Cycles device.
     """
     logger.info("Running lesson script in Blender")
 

@@ -113,6 +113,9 @@ def by_key(key: Callable[[Any], float], *, reverse: bool = False) -> Ordering:
     Args:
         key: Maps an item to a number.
         reverse: Run by decreasing key instead. Ties still keep their natural order.
+
+    Returns:
+        An ordering function that returns item indices sorted by `key`.
     """
 
     def ordering(items: Sequence[Any]) -> list[int]:
@@ -127,6 +130,9 @@ def by_distance(point: Sequence[float], position: Callable[[Any], Sequence[float
     Args:
         point: The point the reveal spreads out from.
         position: Maps an item to its position. Defaults to the item's `location`.
+
+    Returns:
+        An ordering function that returns item indices sorted by distance from `point`.
     """
 
     def distance(item: Any) -> float:
@@ -141,6 +147,9 @@ def shuffled(seed: int) -> Ordering:
 
     Args:
         seed: The seed of the shuffle. The same seed gives the same order for the same number of items.
+
+    Returns:
+        An ordering function that returns a seeded permutation of item indices.
     """
 
     def ordering(items: Sequence[Any]) -> list[int]:

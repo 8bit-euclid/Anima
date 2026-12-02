@@ -33,10 +33,12 @@ class TeXCompiler(Compiler):
 
         Args:
             tex_file (str): Path to the LaTeX file to compile.
-            output_format (str): Desired output format (e.g., 'dvi', 'pdf').
 
         Returns:
             str: Path to the compiled output file.
+
+        Raises:
+            RuntimeError: If the LaTeX compiler exits with an error.
         """
 
         cmd = [

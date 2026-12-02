@@ -72,6 +72,9 @@ class Curve(Object):
 
         Args:
             param: The parameter value.
+
+        Returns:
+            This curve.
         """
         self._set_param(param, 0)
         return self
@@ -81,6 +84,9 @@ class Curve(Object):
 
         Args:
             param: The parameter value.
+
+        Returns:
+            This curve.
         """
         self._set_param(param, 1)
         return self
@@ -90,6 +96,9 @@ class Curve(Object):
 
         Args:
             attmnt: The attachment.
+
+        Returns:
+            This curve.
         """
         self._set_attachment(attmnt, 0)
         return self
@@ -99,6 +108,9 @@ class Curve(Object):
 
         Args:
             attmnt: The attachment.
+
+        Returns:
+            This curve.
         """
         self._set_attachment(attmnt, 1)
         return self
@@ -115,6 +127,9 @@ class Curve(Object):
             dash_len: The length of the dashes.
             gap_len: The length of the gaps.
             offset: The offset of the dashes.
+
+        Returns:
+            A dashed curve that hides this curve.
         """
         from anima.primitives.dashed_curves import DashedCurve  # Avoid circular import.
 
@@ -278,8 +293,8 @@ class Curve(Object):
         Args:
             t: The parameter value.
 
-        Returns:
-            The curvature of the curve at parameter `t`.
+        Raises:
+            Exception: Curvature calculation is not implemented for this curve.
         """
         raise Exception(f"Cannot yet compute curvature for curve {self.name}.")
 
@@ -431,6 +446,9 @@ class Curve(Object):
         Args:
             attmnt: The attachment.
             end_idx: The index of the end of the curve.
+
+        Returns:
+            This curve.
         """
         setattr(self, f"_attachment_{end_idx}", attmnt)
         getattr(self, f"_update_param_{end_idx}")()
@@ -486,6 +504,9 @@ class Curve(Object):
         Args:
             end_idx: The index of the end of the curve.
             is_distance: Whether to return the offset as a distance or a parameter.
+
+        Returns:
+            The attachment offset as a distance or parameter, or zero if there is no attachment.
         """
         attmt = getattr(self, f"_attachment_{end_idx}")
         mult = self._length_inverse if not is_distance else 1
@@ -496,6 +517,9 @@ class Curve(Object):
 
         Args:
             is_distance: Whether to return the offset as a distance or a parameter.
+
+        Returns:
+            The start attachment offset as a distance or parameter, or zero if there is no attachment.
         """
         return self._compute_end_offset(0, is_distance)
 
@@ -504,6 +528,9 @@ class Curve(Object):
 
         Args:
             is_distance: Whether to return the offset as a distance or a parameter.
+
+        Returns:
+            The end attachment offset as a distance or parameter, or zero if there is no attachment.
         """
         return self._compute_end_offset(1, is_distance)
 
@@ -513,6 +540,9 @@ class Curve(Object):
         Args:
             param: The parameter value.
             end_idx: The index of the end of the curve.
+
+        Returns:
+            The parameter adjusted for attachment offsets.
         """
         # Compute end offsets.
         attmt = getattr(self, f"_attachment_{end_idx}")
@@ -532,6 +562,9 @@ class Curve(Object):
 
         Args:
             param: The parameter value.
+
+        Returns:
+            The parameter adjusted for the start attachment.
         """
         return self._compute_offset_param(param, 0)
 
@@ -540,6 +573,9 @@ class Curve(Object):
 
         Args:
             param: The parameter value.
+
+        Returns:
+            The parameter adjusted for the end attachment.
         """
         return self._compute_offset_param(param, 1)
 

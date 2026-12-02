@@ -116,6 +116,7 @@ class TeXDocumentProcessor:
 
         Raises:
             RuntimeError: If the LaTeX compilation fails.
+            TeXPartMappingError: If compilation fails while mapping named TeX parts.
         """
         tex_path = self._tex_path
         tex_file = tex_path / f"{self._tex_name}.tex"

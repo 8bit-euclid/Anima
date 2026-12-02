@@ -76,6 +76,8 @@ exclude = [
 ]
 
 [tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
 select = [
     "E",      # pycodestyle errors
     "W",      # pycodestyle warnings
@@ -84,7 +86,22 @@ select = [
     "B",      # bugbear
     "UP",     # pyupgrade
 ]
-extend-select = ["D101", "D102", "D103", "D205", "D405", "D411", "D415"]
+extend-select = [
+    "D101",
+    "D102",
+    "D103",
+    "D205",
+    "D405",
+    "D411",
+    "D415",
+    "D417",
+    "DOC102",
+    "DOC201",
+    "DOC202",
+    "DOC402",
+    "DOC403",
+    "DOC501",
+]
 ignore = [
     "E402",   # module level import not at top
     "E501",   # line too long (handled by formatter)
@@ -97,7 +114,18 @@ ignore = [
 "__init__.py" = ["F401", "F403"]  # Re-exports and star imports in package inits
 "tests/*" = ["F401"]
 "tests/visual_tests/*" = ["F841"]
-"tests/**/*.py" = ["D101", "D102", "D103"]
+"tests/**/*.py" = [
+    "D101",
+    "D102",
+    "D103",
+    "D417",
+    "DOC102",
+    "DOC201",
+    "DOC202",
+    "DOC402",
+    "DOC403",
+    "DOC501",
+]
 "src/anima/main.py" = ["E402", "F401"]
 "src/anima/primitives/points.py" = ["F403", "F405"]
 "src/anima/primitives/polytopes.py" = ["F403", "F405"]
@@ -107,6 +135,9 @@ ignore = [
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.ruff.lint.pydoclint]
+ignore-one-line-docstrings = true
 
 [tool.ruff.lint.isort]
 combine-as-imports = true

@@ -244,6 +244,7 @@ def render_sequence(
 
     Raises:
         RuntimeError: If existing frames were rendered with different settings and `restart` is False.
+        KeyboardInterrupt: If rendering is interrupted by the user.
     """
     frames_dir = Path(frames_dir)
     scene = bpy.context.scene

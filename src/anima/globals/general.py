@@ -366,6 +366,9 @@ def is_animable(object):
 def get_blender_object(object):
     """Get the Blender object from an animable object or return the object itself if it is a Blender object.
 
+    Returns:
+        The Blender object wrapped by `object`, or `object` itself if it is already a Blender object.
+
     Raises:
         Exception: If the object is neither a Blender object nor an animable object.
     """

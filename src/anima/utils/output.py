@@ -14,11 +14,7 @@ class BlenderOutputMonitor:
         self._subproc_manager = subproc_manager
 
     def start(self) -> None:
-        """Start monitoring process output.
-
-        Args:
-            process (subprocess.Popen): The Blender subprocess to monitor.
-        """
+        """Start monitoring the configured Blender subprocess output."""
         process = self._subproc_manager.subprocess
         if not process or not process.stdout:
             return

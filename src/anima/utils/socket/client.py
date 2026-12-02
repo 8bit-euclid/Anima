@@ -29,6 +29,9 @@ class BlenderSocketClient:
             func (callable): The callable to run
             *args: Positional arguments for the callable
             **kwargs: Keyword arguments for the callable
+
+        Returns:
+            Whether the socket request was sent successfully.
         """
         if not callable(func):
             logger.error("The provided object is not callable")
@@ -53,6 +56,9 @@ class BlenderSocketClient:
         Args:
             max_tries (int): Maximum number of attempts to check server readiness.
             retry_in (float): Time interval between attempts, in seconds.
+
+        Returns:
+            Whether the server became ready before the attempts were exhausted.
         """
         m = max_tries
         for i in range(m):
@@ -147,7 +153,7 @@ class BlenderSocketClient:
         """Handle response from the Blender socket server after sending a command.
 
         Args:
-            sock (socket.socket): The socket to handle the response from.
+            stub (socket.socket): The socket to handle the response from.
 
         Returns:
             bool: True if the command was queued successfully, False otherwise.

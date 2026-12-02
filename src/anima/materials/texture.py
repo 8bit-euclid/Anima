@@ -194,6 +194,8 @@ def apply_texture_set(
             This multiplies the material's own opacity and may be reversed.
 
     Raises:
+        FileNotFoundError: If a texture map file does not exist.
+        RuntimeError: If an existing texture node group conflicts with the generated group.
         ValueError: If reveal settings are invalid, a height map is missing or has unsaved edits, distinct
             percentiles resolve to the same height, or a custom Alpha link would be overwritten.
     """

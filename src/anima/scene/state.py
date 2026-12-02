@@ -20,6 +20,9 @@ def set_profile(profile: VisualProfile) -> None:
 
     Existing objects and render settings are not reconfigured; select a profile
     before building the scene. The setting persists when objects are cleared.
+
+    Raises:
+        TypeError: If `profile` is not a `VisualProfile`.
     """
     if not isinstance(profile, VisualProfile):
         raise TypeError("profile must be a VisualProfile.")

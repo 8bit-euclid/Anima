@@ -295,6 +295,9 @@ class Layout:
             align_x: Horizontal alignment within each column.
             align_y: Vertical alignment within each row.
 
+        Returns:
+            A layout containing the grid rows and columns.
+
         Raises:
             ValueError: If rows are empty or the alignment or gaps are invalid.
         """

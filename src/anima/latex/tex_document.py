@@ -43,6 +43,9 @@ class TeXDocument:
         Args:
             name: Name of the document class
             options: Class options
+
+        Returns:
+            This document.
         """
         if options:
             options_str = get_options_str(options)
@@ -60,6 +63,9 @@ class TeXDocument:
         Args:
             name: Name of the font package (e.g. 'Times New Roman', 'TeX Gyre Termes', etc.)
             font_size: Optional font size in points (e.g., 12)
+
+        Returns:
+            This document.
         """
         disable_ligatures = "Ligatures=NoCommon"
         commands = [
@@ -84,6 +90,9 @@ class TeXDocument:
 
         Raises:
             ValueError: If the package was already added through this method.
+
+        Returns:
+            This document.
         """
         if name in self._packages:
             raise ValueError(f"Package '{name}' is already added.")
@@ -106,6 +115,9 @@ class TeXDocument:
 
         Raises:
             ValueError: If the command was already added through this method.
+
+        Returns:
+            This document.
         """
         if not name.startswith("\\"):
             name = "\\" + name
@@ -133,6 +145,9 @@ class TeXDocument:
 
         Args:
             entry: Generic LaTeX entry to add
+
+        Returns:
+            This document.
         """
         self._preamble.append(entry)
         return self
@@ -144,6 +159,9 @@ class TeXDocument:
             text: Text to add to the body. If it contains LaTeX commands, they will be processed as such.
             font: Optional font to use for this text. If None, DEFAULT_FONT is used.
             font_size: Optional font size in LaTeX points (11pt, 13.7pt, etc.). If None, DEFAULT_FONT_SIZE is used.
+
+        Returns:
+            This document.
         """
         parts = []
         if font:

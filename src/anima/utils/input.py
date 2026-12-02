@@ -47,6 +47,9 @@ class BlenderInputMonitor:
             func (callable): The function to execute.
             *args (tuple): Positional arguments for the function.
             **kwargs (dict): Keyword arguments for the function.
+
+        Returns:
+            Whether the socket client accepted the execution request.
         """
         return self._socket.execute(func, *args, **kwargs)
 
@@ -137,6 +140,9 @@ class BlenderInputMonitor:
             retry_in (float): Time interval between polling attempts, in seconds.
             timeout (float): How long to keep polling for the window to appear, in seconds.
                 On a fresh launch the window only exists once Blender has finished starting up.
+
+        Raises:
+            RuntimeError: If the current platform is not Linux.
         """
         if not sys.platform.startswith("linux"):
             raise RuntimeError("Only supported on Linux.")

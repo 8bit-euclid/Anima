@@ -145,6 +145,7 @@ class BlenderSocketServer:
             data: Raw data received from client
             stub: Client socket stub for sending response
             addr_str: Client address string for logging
+
         Returns:
             bool: False if stop signal received, True otherwise
         """
@@ -167,7 +168,7 @@ class BlenderSocketServer:
 
         Args:
             command (bytes): The command to queue, expected as bytes "TYPE: DATA".
-            socket_stub (socket.socket): Socket to send response back to the client.
+            client_stub (socket.socket): Socket to send response back to the client.
 
         Returns:
             bool: True if the command was queued successfully, False otherwise.

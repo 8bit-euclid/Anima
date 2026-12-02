@@ -48,6 +48,9 @@ class BezierCurve(BezierSpline):
         Args:
             position (Vector | tuple): The new handle position.
             relative (bool): If True, the position is relative to the point's position.
+
+        Returns:
+            This curve.
         """
         self.set_right_handle(0, position, relative)
         return self
@@ -58,6 +61,9 @@ class BezierCurve(BezierSpline):
         Args:
             position (Vector | tuple): The new handle position.
             relative (bool): If True, the position is relative to the point's position.
+
+        Returns:
+            This curve.
         """
         self.set_left_handle(1, position, relative)
         return self

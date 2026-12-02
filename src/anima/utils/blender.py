@@ -109,6 +109,7 @@ def get_blender_root_path() -> Path:
 
     Raises:
         FileNotFoundError: If Blender path does not exist.
+        ValueError: If the install directory or version is missing from the project configuration.
     """
     bl_config = get_blender_config()
     install_dir = bl_config.get("install-dir")
@@ -210,6 +211,9 @@ def blender_version(major_minor: bool = False) -> str:
 
     Returns:
         str: The Blender version (e.g., "4.5.1" or "4.5").
+
+    Raises:
+        ValueError: If the Blender version is missing from the project configuration.
     """
     bl_config = get_blender_config()
     version = bl_config.get("version")

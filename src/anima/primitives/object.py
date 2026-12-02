@@ -71,6 +71,9 @@ class Object(ABC):
             name (str, optional): The name of the object. Defaults to 'Object'.
             parent (Object, optional): The parent object. Defaults to None.
             **kwargs: Additional keyword arguments for cooperative inheritance.
+
+        Raises:
+            TypeError: If unexpected keyword arguments are supplied.
         """
         # There should be no additional keyword arguments (assuming cooperative inheritance).
         if kwargs:
@@ -755,6 +758,9 @@ class Object(ABC):
         Args:
             color (tuple | str): An RGB or RGBA color. RGBA alpha sets opacity; RGB preserves the existing opacity.
                 Alternatively, a string representing the hex color (e.g. "#RRGGBB").
+
+        Returns:
+            This object.
         """
         return self.set_material_properties(color=color)
 

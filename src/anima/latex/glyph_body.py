@@ -156,6 +156,9 @@ class GlyphBody(Mesh):
 
         Returns:
             One (N, 2) float array per subpath with at least three distinct vertices.
+
+        Raises:
+            ValueError: If an SVG subpath contains an unsupported segment type.
         """
         max_angle = math.radians(self._mesh_quality.max_turning_angle)
         contours: list[np.ndarray] = []

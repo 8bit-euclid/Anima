@@ -82,6 +82,9 @@ def get_triangulator(name: str = DEFAULT_TRIANGULATOR) -> Triangulator:
     Args:
         name: Registered backend name ("earcut" or "blender").
 
+    Returns:
+        A new triangulator for the requested backend.
+
     Raises:
         ValueError: If `name` is not a registered backend.
     """
