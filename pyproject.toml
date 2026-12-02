@@ -84,6 +84,7 @@ select = [
     "B",      # bugbear
     "UP",     # pyupgrade
 ]
+extend-select = ["D205", "D405", "D411", "D415"]
 ignore = [
     "E402",   # module level import not at top
     "E501",   # line too long (handled by formatter)
@@ -102,6 +103,9 @@ ignore = [
 "src/anima/animation/timeline.py" = ["UP040"]  # Keep the runtime TypeAlias form.
 "src/anima/layout.py" = ["UP047"]  # Keep the runtime TypeVar-based generic form.
 "src/anima/materials/texture.py" = ["UP043"]  # Preserve explicit runtime Generator arguments.
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.isort]
 combine-as-imports = true

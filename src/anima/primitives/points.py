@@ -8,8 +8,9 @@ DEFAULT_POINT_RADIUS = 1.1 * DEFAULT_LINE_WIDTH
 
 
 class Empty(Object):
-    """
-    A data-less Blender empty with just a location. It is invisible in the final render and can be used as
+    """A data-less Blender empty with just a location.
+
+    It is invisible in the final render and can be used as
     a reference point for other geometry, a hook that drives some object property, or a holder of custom
     properties (e.g. animated driver values).
     """

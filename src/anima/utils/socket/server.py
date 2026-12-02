@@ -20,7 +20,7 @@ class BlenderSocketServer:
 
     Instantiate this class within the Blender subprocess to accept Python code or callable objects from external clients. The commands are then queued for execution in Blender's main thread. Handles socket communication and command queuing to ensure thread-safe execution of commands received from the socket client.
 
-    attributes:
+    Attributes:
         _execution_queue (queue.Queue): Queue for commands to be executed on the main thread.
         _thread (threading.Thread | None): Background thread for listening to socket connections.
     methods:
@@ -85,6 +85,7 @@ class BlenderSocketServer:
     @staticmethod
     def _create_server_socket() -> socket.socket:
         """Create and configure the server socket.
+
         Returns:
             socket.socket: Configured server socket ready to accept connections.
         """
@@ -98,6 +99,7 @@ class BlenderSocketServer:
 
     def _run_server_loop(self, sock: socket.socket):
         """Run the main server loop accepting client connections.
+
         Args:
             sock: Configured server socket to accept connections
         """
@@ -116,9 +118,11 @@ class BlenderSocketServer:
 
     def _handle_connection(self, stub: socket.socket, addr: tuple) -> bool:
         """Handle a single client connection.
+
         Args:
             stub: Client socket connection
             addr: Client address tuple (host, port)
+
         Returns:
             bool: False if stop signal received, True otherwise
         """
@@ -135,6 +139,7 @@ class BlenderSocketServer:
 
     def _handle_request(self, data: bytes, stub: socket.socket, addr_str: str) -> bool:
         """Handle a request received from the client.
+
         Args:
             data: Raw data received from client
             stub: Client socket stub for sending response
@@ -158,9 +163,11 @@ class BlenderSocketServer:
 
     def _queue_command(self, command: bytes, client_stub: socket.socket) -> bool:
         """Queue a command for main thread execution.
+
         Args:
             command (bytes): The command to queue, expected as bytes "TYPE: DATA".
             socket_stub (socket.socket): Socket to send response back to the client.
+
         Returns:
             bool: True if the command was queued successfully, False otherwise.
         """
@@ -199,6 +206,7 @@ class BlenderSocketServer:
     @staticmethod
     def _execute_command(command: bytes):
         """Execute a command on the main thread.
+
         Args:
             command (bytes): The command to execute, expected as raw bytes.
         """

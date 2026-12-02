@@ -16,7 +16,7 @@ class CurveChain(Curve):
         create_joints: bool = True,
         name: str = "CurveChain",
     ):
-        """Initialise a CurveChain with a list of curves.
+        """Initialize a curve chain with a list of curves.
 
         Args:
             curves: A list of curves to be chained together.
@@ -90,7 +90,7 @@ class CurveChain(Curve):
             t: The canonical arc-length fraction in [0, 1].
 
         Returns:
-            The point on the curve chain associated to the paramater t.
+            The point on the curve chain associated with parameter `t`.
         """
         crv, _, t = self._compute_source_curve_info(t)
         return crv.point(t)
@@ -100,10 +100,10 @@ class CurveChain(Curve):
 
         Args:
             t: The canonical arc-length fraction in [0, 1].
-            normalise: Whether to normalise the tangent.
+            normalise: Whether to normalize the tangent.
 
         Returns:
-            The tangent of the curve chain associated to the paramater t.
+            The tangent of the curve chain associated with parameter `t`.
         """
         crv, _, t = self._compute_source_curve_info(t)
         return crv.tangent(t, normalise)
@@ -113,10 +113,10 @@ class CurveChain(Curve):
 
         Args:
             t: The canonical arc-length fraction in [0, 1].
-            normalise: Whether to normalise the normal.
+            normalise: Whether to normalize the normal.
 
         Returns:
-            The normal of the curve chain associated to the paramater t.
+            The normal of the curve chain associated with parameter `t`.
         """
         crv, _, t = self._compute_source_curve_info(t)
         return crv.normal(t, normalise)
@@ -128,7 +128,7 @@ class CurveChain(Curve):
             t: The canonical length fraction. Defaults to 1.0 (full length).
 
         Returns:
-            The length of the curve chain up to the paramater t.
+            The length of the curve chain up to parameter `t`.
         """
         assert 0.0 <= t <= 1.0, f"Parameter must be in range [0, 1]. Got: {t:.3f}"
         return t * self._length
@@ -370,7 +370,7 @@ class CurveLoop(CurveChain):
         create_joints: bool = False,
         name: str = "CurveLoop",
     ):
-        """Initialise a CurveLoop with a list of curves forming a closed loop.
+        """Initialize a curve loop with a list of curves forming a closed loop.
 
         Args:
             curves: A list of curves to be chained together in a closed loop.

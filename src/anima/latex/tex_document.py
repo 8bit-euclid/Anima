@@ -7,7 +7,8 @@ DEFAULT_FONT_SIZE = 10  # Font size in points (LaTeX default is 10pt)
 
 
 class TeXDocument:
-    """A class representing a LaTeX document with a preamble and body.
+    """Represent a LaTeX document with a preamble and body.
+
     It allows setting document class, adding packages, defining new commands,
     and adding content to the document body. The document can be converted to a
     string representation suitable for LaTeX processing."""

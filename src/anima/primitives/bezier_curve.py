@@ -15,6 +15,7 @@ class BezierCurve(BezierSpline):
         **kwargs,
     ):
         """Initialize a cubic Bezier curve with two points and optional control points.
+
         Args:
             point_0 (Vector | tuple): The first point of the curve.
             point_1 (Vector | tuple): The second point of the curve.
@@ -41,6 +42,7 @@ class BezierCurve(BezierSpline):
 
     def set_handle_0(self, position, relative=True):
         """Set the handle position at point 0.
+
         Args:
             position (Vector | tuple): The new handle position.
             relative (bool): If True, the position is relative to the point's position.
@@ -50,6 +52,7 @@ class BezierCurve(BezierSpline):
 
     def set_handle_1(self, position, relative=True):
         """Set the handle position at point 1.
+
         Args:
             position (Vector | tuple): The new handle position.
             relative (bool): If True, the position is relative to the point's position.
@@ -62,6 +65,7 @@ class BezierCurve(BezierSpline):
     @property
     def handle_0(self) -> Vector:
         """Get the curve's handle 0.
+
         Returns:
             Vector: The handle 0 position relative to the point's position.
         """
@@ -70,6 +74,7 @@ class BezierCurve(BezierSpline):
     @handle_0.setter
     def handle_0(self, position: Vector | tuple):
         """Set the curve's handle 0.
+
         Args:
             position (Vector | tuple): The new handle 0 position relative to the point's position.
         """
@@ -77,7 +82,8 @@ class BezierCurve(BezierSpline):
 
     @property
     def handle_1(self) -> Vector:
-        """Get the curve's handle 1
+        """Get the curve's handle 1.
+
         Returns:
             Vector: The handle 1 position relative to the point's position.
         """
@@ -86,6 +92,7 @@ class BezierCurve(BezierSpline):
     @handle_1.setter
     def handle_1(self, position: Vector | tuple):
         """Set the curve's handle 1.
+
         Args:
             position (Vector | tuple): The new handle 1 position relative to the point's position.
         """

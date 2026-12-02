@@ -16,7 +16,8 @@ class BlenderProcess:
     """Main facade class that coordinates all Blender operations."""
 
     def __init__(self, headless: bool = False):
-        """
+        """Initialize Blender and its process monitors.
+
         Args:
             headless (bool): Run Blender in the background without a UI, e.g. for renders. Disables the socket
                 configuration, window focusing and hotkeys, which all need the interactive UI.
@@ -221,6 +222,7 @@ def blender_version(major_minor: bool = False) -> str:
 
 def _get_viewport_override() -> dict | None:
     """Find the 3D viewport and build a context override for it.
+
     Returns:
         dict | None: Context override for the 3D viewport, or None if no viewport was found.
     """
@@ -303,6 +305,7 @@ def set_viewport_shading(shading: str = "MATERIAL") -> None:
 
 def frame_scene_in_viewport(zoom_delta: float = 0):
     """Zoom the 3D viewport so that all visible scene objects fit in view.
+
     Args:
         zoom_delta (float): Extra zoom steps applied after framing. Negative zooms
             out, positive zooms in; each step scales the view by 20%. Applied by

@@ -175,7 +175,7 @@ def apply_texture_set(
             color by the luminance of the albedo map, preserving its hue. "modulate" multiplies the material's own
             color by the albedo luminance divided by its mean, so only the local variation (mottling, fibres)
             is applied and the overall color is unchanged. "ignore" leaves Base Color alone.
-            The AO map, if used, is multiplied in for "replace" and "multiply"; for "modulate" it is normalised
+            The AO map, if used, is multiplied in for "replace" and "multiply"; for "modulate" it is normalized
             by its mean in the same way, so it adds only local shading without darkening overall.
         albedo_strength: Blend factor (0-1) of the albedo luminance for "multiply".
         mottling_strength: How much of the albedo's variation "modulate" applies; 0 is the same as "ignore" and

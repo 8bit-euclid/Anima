@@ -408,6 +408,7 @@ def hex_to_rgb(hex_color: HEX) -> RGB:
 
 def hex_to_rgb8(hex_color: HEX) -> RGB8:
     """Convert a HEX color string to an 8-bit integer RGB tuple.
+
     Args:
         hex_color: A HEX color string, e.g., "#FF00AA" or "FF00AA".
 

@@ -22,7 +22,7 @@ class Group(Object):
         name: str = "Group",
         parent: Object | None = None,
     ) -> None:
-        """Initialise the group.
+        """Initialize the group.
 
         Args:
             objects: Objects to add as children. Each can belong to only one parent.

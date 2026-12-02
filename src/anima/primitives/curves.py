@@ -44,7 +44,7 @@ class Curve(Object):
         name: str = "Curve",
         **kwargs,
     ):
-        """Initialises the curve object.
+        """Initialize the curve object.
 
         Args:
             bl_object: The blender object to which this curve belongs.
@@ -187,8 +187,9 @@ class Curve(Object):
 
     @abstractmethod
     def set_width(self, width: float):
-        """Sets the width of the curve by setting a line segment as its profile, which is then swept along
-        the curve.
+        """Set the swept profile width of the curve.
+
+        A line segment profile is swept along the curve.
 
         Args:
             width: The width of the curve.
@@ -197,9 +198,10 @@ class Curve(Object):
 
     @abstractmethod
     def set_bias(self, bias: float):
-        """Sets a bias that offsets the curve from its centreline. A bias of 1 offsets the curve to the right
-        (when looking along the tangent of the curve) by half the width, while a bias of -1 offsets it to the
-        left by half the width.
+        """Set the lateral offset of the curve's profile.
+
+        A bias of 1 offsets the curve to the right (looking along the tangent) by half the width; -1 offsets it to
+        the left by half the width.
 
         Args:
             bias: The bias of the curve.
@@ -208,51 +210,51 @@ class Curve(Object):
 
     @abstractmethod
     def point(self, t: float) -> Vector:
-        """Computes the point on the curve associated to the paramater t.
+        """Compute the point on the curve associated with parameter `t`.
 
         Args:
             t: The parameter value.
 
         Returns:
-            The point on the curve associated to the paramater t.
+            The point on the curve associated with parameter `t`.
         """
         pass
 
     @abstractmethod
     def tangent(self, t: float, normalise=False) -> Vector:
-        """Computes the tangent of the curve associated to the paramater t.
+        """Compute the tangent of the curve associated with parameter `t`.
 
         Args:
             t: The parameter value.
-            normalise: Whether to normalise the tangent.
+            normalise: Whether to normalize the tangent.
 
         Returns:
-            The tangent of the curve associated to the paramater t.
+            The tangent of the curve associated with parameter `t`.
         """
         pass
 
     @abstractmethod
     def normal(self, t: float, normalise=False) -> Vector:
-        """Computes the normal of the curve associated to the paramater t.
+        """Compute the normal of the curve associated with parameter `t`.
 
         Args:
             t: The parameter value.
-            normalise: Whether to normalise the normal.
+            normalise: Whether to normalize the normal.
 
         Returns:
-            The normal of the curve associated to the paramater t.
+            The normal of the curve associated with parameter `t`.
         """
         pass
 
     def binormal(self, t: float, normalise=False) -> Vector:
-        """Computes the binormal of the curve associated to the paramater t.
+        """Compute the binormal of the curve associated with parameter `t`.
 
         Args:
             t: The parameter value.
-            normalise: Whether to normalise the binormal.
+            normalise: Whether to normalize the binormal.
 
         Returns:
-            The binormal of the curve associated to the paramater t.
+            The binormal of the curve associated with parameter `t`.
         """
         tang = self.tangent(t, normalise)
         norm = self.normal(t, normalise)
@@ -260,24 +262,24 @@ class Curve(Object):
 
     @abstractmethod
     def length(self, t: float = 1.0) -> float:
-        """Computes the length along the curve up to the paramater t.
+        """Compute the length along the curve up to parameter `t`.
 
         Args:
             t: The parameter value.
 
         Returns:
-            The length along the curve up to the paramater t.
+            The length along the curve up to parameter `t`.
         """
         pass
 
     def curvature(self, t: float) -> float:
-        """Computes the curvature of the curve at the paramater t.
+        """Compute the curvature of the curve at parameter `t`.
 
         Args:
             t: The parameter value.
 
         Returns:
-            The curvature of the curve at the paramater t.
+            The curvature of the curve at parameter `t`.
         """
         raise Exception(f"Cannot yet compute curvature for curve {self.name}.")
 

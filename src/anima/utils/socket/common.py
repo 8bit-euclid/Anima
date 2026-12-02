@@ -10,8 +10,10 @@ QUEUE_FULL = "QUEUE_FULL"
 
 def receive_data(socket_stub: socket.socket) -> bytes:
     """Receive all data from a socket connection.
+
     Args:
         socket_stub (socket.socket): The socket stub to receive data from.
+
     Returns:
         bytes: The received raw data.
     """

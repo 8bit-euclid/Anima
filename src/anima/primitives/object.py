@@ -36,8 +36,9 @@ from anima.materials.texture import AlbedoMode, TextureSet, _texture_application
 
 
 class Object(ABC):
-    """
-    Base class for all animable objects. Encapsulates the underlying Blender object and provides
+    """Base class for all animable objects.
+
+    Encapsulate the underlying Blender object and provide
     common members and methods for manipulation, parenting, transformation, and animation.
     All subclasses should use cooperative inheritance (i.e., call super()) to maintain the correct
     method resolution order (MRO), especially in multiple inheritance scenarios.
@@ -63,7 +64,7 @@ class Object(ABC):
         parent: Object | None = None,
         **kwargs: Any,
     ) -> None:
-        """Initialises the object.
+        """Initialize the object.
 
         Args:
             bl_object (bpy.types.Object, optional): The Blender object to wrap. Defaults to None.
@@ -608,6 +609,7 @@ class Object(ABC):
         plane_point: tuple[float, ...] | list[float] | Vector = (0, 0, 0),
     ) -> None:
         """Reflects an object about an arbitrary plane.
+
         Args:
             plane_normal (tuple or list): A 3-element tuple or list representing the normal vector of the plane.
             plane_point (tuple or list, optional): A 3-element tuple or list representing a point on the plane. Defaults to (0, 0, 0).
@@ -796,8 +798,9 @@ class Object(ABC):
     # Property getters/setters for underlying blender object attributes ------------------------------------ #
 
     def set_opacity(self, opacity: float) -> Object:
-        """Set the opacity of the object's material and those of its children. Convenience wrapper around
-        set_material_properties().
+        """Set the opacity of the object's material and those of its children.
+
+        This is a convenience wrapper around `set_material_properties()`.
 
         Args:
             opacity (float): The opacity, from 0.0 (transparent) to 1.0 (opaque).

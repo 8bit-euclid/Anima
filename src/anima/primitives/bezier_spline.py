@@ -57,7 +57,7 @@ class BezierSpline(Curve):
         name: str = "BezierSpline",
         **kwargs,
     ) -> None:
-        """Initialise a spline with automatically positioned handles.
+        """Initialize a spline with automatically positioned handles.
 
         Args:
             spline_points: At least two 2D or 3D anchor positions.
@@ -92,7 +92,7 @@ class BezierSpline(Curve):
             bpt.handle_left_type = "AUTO"
             bpt.handle_right_type = "AUTO"
 
-        # Create a new object with the curve data and initialise base class (can only be done at this stage
+        # Create a new object with curve data and initialize the base class (only possible at this stage
         # because length must be computable).
         bl_obj = add_object(name, curve_data)
         super().__init__(bl_object=bl_obj, width=width, bias=bias, name=name, **kwargs)
@@ -215,7 +215,7 @@ class BezierSpline(Curve):
             normalise: Whether to return a unit direction.
 
         Returns:
-            Tangent in local coordinates; if not normalised, its magnitude is
+            Tangent in local coordinates; if not normalized, its magnitude is
             with respect to the segment's Bezier parameter.
         """
         bzr_param, bzr_index = self._bezier_curve_info(param, is_len_fraction=True)
@@ -227,7 +227,7 @@ class BezierSpline(Curve):
 
         Args:
             param: Fraction of total arc length in [0, 1].
-            normalise: Whether to normalise the tangent before rotation.
+            normalise: Whether to normalize the tangent before rotation.
 
         Returns:
             Normal in local coordinates.

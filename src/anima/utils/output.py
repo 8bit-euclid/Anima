@@ -15,6 +15,7 @@ class BlenderOutputMonitor:
 
     def start(self) -> None:
         """Start monitoring process output.
+
         Args:
             process (subprocess.Popen): The Blender subprocess to monitor.
         """
@@ -41,6 +42,7 @@ class BlenderOutputMonitor:
 
     def _read_stream(self, stream):
         """Read from the stream and output with proper formatting.
+
         Args:
             stream (io.TextIOWrapper): The stream to read from.
         """

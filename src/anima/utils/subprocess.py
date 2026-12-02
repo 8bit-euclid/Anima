@@ -22,6 +22,7 @@ class SubprocessManager:
 
     def start(self) -> bool:
         """Start a new Blender process.
+
         Returns:
             bool: True if the subprocess was started successfully, False otherwise.
         """
@@ -72,6 +73,7 @@ class SubprocessManager:
 
     def running(self) -> bool:
         """Check if process is running.
+
         Returns:
             bool: True if the subprocess is running, False otherwise.
         """
@@ -97,6 +99,7 @@ class SubprocessManager:
     @property
     def subprocess(self) -> subprocess.Popen | None:
         """Get the current process.
+
         Returns:
             subprocess.Popen | None: The current subprocess if running, None otherwise.
         """

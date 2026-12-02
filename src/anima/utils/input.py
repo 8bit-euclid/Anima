@@ -40,6 +40,7 @@ class BlenderInputMonitor:
 
     def execute(self, func: callable, *args: tuple, **kwargs: dict):
         """Run a callable object in the Blender Python environment.
+
         Args:
             func (callable): The function to execute.
             *args (tuple): Positional arguments for the function.
@@ -129,6 +130,7 @@ class BlenderInputMonitor:
 
     def _blender_to_front(self, retry_in: float = 0.1, timeout: float = 10.0):
         """Bring the Blender window to the front, giving it keyboard focus (Linux only).
+
         Args:
             retry_in (float): Time interval between polling attempts, in seconds.
             timeout (float): How long to keep polling for the window to appear, in seconds.

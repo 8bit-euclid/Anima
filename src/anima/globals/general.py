@@ -264,6 +264,7 @@ def add_cuboid(length: float, width: float, height: float, location=(0, 0, 0)) -
 
 def set_mode(mode: str):
     """Sets the current mode to the specified mode.
+
     Args:
         mode (str): The mode to set. Can be 'OBJECT', 'EDIT', etc."""
     bpy.ops.object.mode_set(mode=mode)
@@ -288,6 +289,7 @@ def flip_normals_active_obj():
 
 def extrude_active_obj(displacement: Vector):
     """Extrudes the active object in edit mode by the given displacement vector.
+
     Args:
         displacement (Vector): The vector by which to extrude the object."""
     set_edit_mode()
@@ -297,6 +299,7 @@ def extrude_active_obj(displacement: Vector):
 
 def save_as(file_name: str):
     """Saves the current Blender file with the given file name.
+
     Args:
         file_name (str): The name of the file to save."""
     file_path = "blend/" + file_name + ".blend"
@@ -305,8 +308,10 @@ def save_as(file_name: str):
 
 def get_pyproject_path() -> Path:
     """Find the path to the pyproject.toml file.
+
     Returns:
         Path: The path to the pyproject.toml file.
+
     Raises:
         FileNotFoundError: If the pyproject.toml file is not found in the project root.
     """
@@ -319,8 +324,10 @@ def get_pyproject_path() -> Path:
 
 def is_blender_object(obj):
     """Check if the object is a Blender object by checking its type.
+
     Args:
         obj: The object to check.
+
     Returns:
         bool: True if the object is a Blender object, False otherwise."""
     return isinstance(obj, bpy.types.Object)
@@ -335,6 +342,7 @@ def is_animable(object):
 
 def get_blender_object(object):
     """Get the Blender object from an animable object or return the object itself if it is a Blender object.
+
     Raises:
         Exception: If the object is neither a Blender object nor an animable object.
     """
