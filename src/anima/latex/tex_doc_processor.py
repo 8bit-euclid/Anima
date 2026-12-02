@@ -278,10 +278,31 @@ class TeXDocumentProcessor:
         """
         logger.info("Extracting glyph data from SVG...")
         svg_file = self._get_svg_file()
-        all_paths, all_attrs = svgtools.svg2paths(svg_file)
+        glyph_paths, rule_paths = self._collect_svg_paths(svg_file)
+        root = ET.parse(svg_file).getroot()
+        definitions = {
+            element.attrib["id"]: element
+            for defs in root.findall(".//svg:defs", SVG_NAMESPACE)
+            for element in defs.findall("svg:use", SVG_NAMESPACE)
+            if "id" in element.attrib
+        }
+        rendered_elements = list(_iter_rendered_elements(root))
+        uses = [element for element in rendered_elements if element.tag.rsplit("}", 1)[-1] == "use"]
+        outline_parts = self._extract_part_ownership(root)
+        text_glyphs_by_use = self._match_text_glyphs(uses)
+        glyph_positions = self._build_glyph_positions(
+            rendered_elements,
+            glyph_paths,
+            rule_paths,
+            definitions,
+            text_glyphs_by_use,
+            outline_parts,
+        )
+        return glyph_paths, glyph_positions
 
-        # dvisvgm stores reusable glyph outlines as identified paths. Fraction bars
-        # are emitted separately as rectangles, so assign them generated path IDs.
+    def _collect_svg_paths(self, svg_file: Path) -> tuple[GlyphPathsType, dict[tuple[str, str, str, str], list[str]]]:
+        """Collect glyph outlines and assign IDs to standalone rule shapes."""
+        all_paths, all_attrs = svgtools.svg2paths(svg_file)
         glyph_paths = GlyphPathsType()
         rule_paths: dict[tuple[str, str, str, str], list[str]] = {}
         for path, attrs in zip(all_paths, all_attrs):
@@ -295,65 +316,66 @@ class TeXDocumentProcessor:
                 rule_paths.setdefault(signature, []).append(rule_id)
             else:
                 logger.debug("Ignoring SVG path without an ID or recognized standalone shape attributes.")
+        return glyph_paths, rule_paths
 
-        tree = ET.parse(svg_file)
-        root = tree.getroot()
+    def _extract_part_ownership(self, root: ET.Element) -> dict[ET.Element, str] | None:
+        """Validate and return outline ownership for the configured TeX parts."""
+        if self._part_names is None:
+            return None
+        outline_parts, outline_uses, outline_rules, outline_markers = _extract_part_elements(
+            root, self._part_names, text=False
+        )
+        text_root = ET.parse(self._get_svg_path("_text")).getroot()
+        _, text_characters, text_rules, text_markers = _extract_part_elements(text_root, self._part_names, text=True)
+        if outline_markers != text_markers:
+            raise TeXPartMappingError(
+                f"Cannot map TeX part(s) {', '.join(repr(name) for name in self._part_names)}: "
+                "outline and text SVG markers differ."
+            )
+        if outline_uses != text_characters:
+            mismatch = next(
+                (i for i, (a, b) in enumerate(zip(outline_uses, text_characters)) if a != b),
+                min(len(outline_uses), len(text_characters)),
+            )
+            affected = {
+                name for name, _ in outline_uses[mismatch : mismatch + 1] + text_characters[mismatch : mismatch + 1]
+            }
+            raise TeXPartMappingError(
+                f"Cannot map TeX part(s) {', '.join(repr(name) for name in sorted(affected))}: "
+                "outline and text glyph ownership differs."
+            )
+        if outline_rules != text_rules:
+            affected = set(name for name, _, _ in outline_rules + text_rules)
+            raise TeXPartMappingError(
+                f"Cannot map TeX part(s) {', '.join(repr(name) for name in sorted(affected))}: "
+                "outline and text shapes differ."
+            )
+        return outline_parts
 
-        definitions = {
-            element.attrib["id"]: element
-            for defs in root.findall(".//svg:defs", SVG_NAMESPACE)
-            for element in defs.findall("svg:use", SVG_NAMESPACE)
-            if "id" in element.attrib
-        }
-        rendered_elements = list(_iter_rendered_elements(root))
-        uses = [element for element in rendered_elements if element.tag.rsplit("}", 1)[-1] == "use"]
-        outline_parts = None
-        if self._part_names is not None:
-            outline_parts, outline_uses, outline_rules, outline_markers = _extract_part_elements(
-                root, self._part_names, text=False
-            )
-            text_root = ET.parse(self._get_svg_path("_text")).getroot()
-            _, text_characters, text_rules, text_markers = _extract_part_elements(
-                text_root, self._part_names, text=True
-            )
-            if outline_markers != text_markers:
-                raise TeXPartMappingError(
-                    f"Cannot map TeX part(s) {', '.join(repr(name) for name in self._part_names)}: "
-                    "outline and text SVG markers differ."
-                )
-            if outline_uses != text_characters:
-                mismatch = next(
-                    (i for i, (a, b) in enumerate(zip(outline_uses, text_characters)) if a != b),
-                    min(len(outline_uses), len(text_characters)),
-                )
-                affected = {
-                    name for name, _ in outline_uses[mismatch : mismatch + 1] + text_characters[mismatch : mismatch + 1]
-                }
-                raise TeXPartMappingError(
-                    f"Cannot map TeX part(s) {', '.join(repr(name) for name in sorted(affected))}: "
-                    "outline and text glyph ownership differs."
-                )
-            if outline_rules != text_rules:
-                affected = set(name for name, _, _ in outline_rules + text_rules)
-                raise TeXPartMappingError(
-                    f"Cannot map TeX part(s) {', '.join(repr(name) for name in sorted(affected))}: "
-                    "outline and text shapes differ."
-                )
+    def _match_text_glyphs(self, uses: list[ET.Element]) -> list[tuple[str | None, str | None]]:
+        """Pair text metadata with use elements when their counts agree."""
         text_glyphs = _extract_text_glyphs(self._get_svg_path("_text"))
         if len(text_glyphs) == len(uses):
-            text_glyphs_by_use = text_glyphs
-        else:
-            # Only pair by position when both SVG conversions produced the same
-            # number of glyph instances; otherwise labels could be misleading.
-            logger.warning(
-                "Could not match SVG text characters to glyphs: found {} characters for {} glyphs.",
-                len(text_glyphs),
-                len(uses),
-            )
-            text_glyphs_by_use = [(None, None)] * len(uses)
+            return text_glyphs
+        # Only pair by position when both SVG conversions produced the same
+        # number of glyph instances; otherwise labels could be misleading.
+        logger.warning(
+            "Could not match SVG text characters to glyphs: found {} characters for {} glyphs.",
+            len(text_glyphs),
+            len(uses),
+        )
+        return [(None, None)] * len(uses)
 
-        # Walk the outline SVG, rather than grouping uses and rectangles, to keep
-        # generated Blender object order consistent with the rendered expression.
+    def _build_glyph_positions(
+        self,
+        rendered_elements: list[ET.Element],
+        glyph_paths: GlyphPathsType,
+        rule_paths: dict[tuple[str, str, str, str], list[str]],
+        definitions: dict[str, ET.Element],
+        text_glyphs_by_use: list[tuple[str | None, str | None]],
+        outline_parts: dict[ET.Element, str] | None,
+    ) -> GlyphPositionsType:
+        """Walk rendered elements in order and build glyph positions."""
         glyph_positions = GlyphPositionsType()
         part_indices: dict[str, list[int]] = {name: [] for name in self._part_names or ()}
         use_index = 0
@@ -392,7 +414,7 @@ class TeXDocumentProcessor:
 
         if outline_parts is not None:
             self.part_indices = {name: tuple(indices) for name, indices in part_indices.items()}
-        return glyph_paths, glyph_positions
+        return glyph_positions
 
 
 def _iter_rendered_elements(element: ET.Element) -> Iterator[ET.Element]:
