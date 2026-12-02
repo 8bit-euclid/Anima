@@ -60,7 +60,7 @@ addopts = [
 ## Ruff linter and formatter configurations
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py313"
 src = ["src"]
 
 exclude = [
@@ -99,6 +99,9 @@ ignore = [
 "src/anima/main.py" = ["E402", "F401"]
 "src/anima/primitives/points.py" = ["F403", "F405"]
 "src/anima/primitives/polytopes.py" = ["F403", "F405"]
+"src/anima/animation/timeline.py" = ["UP040"]  # Keep the runtime TypeAlias form.
+"src/anima/layout.py" = ["UP047"]  # Keep the runtime TypeVar-based generic form.
+"src/anima/materials/texture.py" = ["UP043"]  # Preserve explicit runtime Generator arguments.
 
 [tool.ruff.lint.isort]
 combine-as-imports = true
