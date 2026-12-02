@@ -54,7 +54,7 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 - Document public classes and functions when their behavior is not self-evident. Keep trivial private helpers and straightforward test methods concise; do not add boilerplate sections.
 - Include only sections that add useful information. Describe behavior, side effects, constraints, units, and meaningful exceptions; do not repeat type annotations or defaults from the signature unless needed to clarify behavior.
 - Keep documented names and behavior accurate to the implementation. Do not invent exceptions, guarantees, or examples.
-- Use American English spelling (e.g., `color`, `behavior`) and consistent punctuation.
+- Use British English spelling throughout documentation, including docstrings (e.g., `colour`, `behaviour`, `normalise`), and consistent punctuation.
 
 ## Python Type Hints
 
