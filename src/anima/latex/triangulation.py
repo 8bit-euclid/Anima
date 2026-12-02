@@ -33,7 +33,7 @@ class Triangulator(ABC):
         if len(faces) == 0:
             return faces
 
-        # Normalize the winding so that every face normal points along +z.
+        # Normalise the winding so that every face normal points along +z.
         pts = np.concatenate(rings)
         a, b, c = pts[faces[:, 0]], pts[faces[:, 1]], pts[faces[:, 2]]
         cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])

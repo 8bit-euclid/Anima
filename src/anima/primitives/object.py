@@ -64,7 +64,7 @@ class Object(ABC):
         parent: Object | None = None,
         **kwargs: Any,
     ) -> None:
-        """Initialize the object.
+        """Initialise the object.
 
         Args:
             bl_object (bpy.types.Object, optional): The Blender object to wrap. Defaults to None.

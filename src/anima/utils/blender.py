@@ -16,7 +16,7 @@ class BlenderProcess:
     """Main facade class that coordinates all Blender operations."""
 
     def __init__(self, headless: bool = False):
-        """Initialize Blender and its process monitors.
+        """Initialise Blender and its process monitors.
 
         Args:
             headless (bool): Run Blender in the background without a UI, e.g. for renders. Disables the socket

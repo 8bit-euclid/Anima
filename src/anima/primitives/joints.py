@@ -74,7 +74,7 @@ class Joint(Attachment, Curve, Mesh):
         path.hide()
         self._path = path
 
-        # Now that the path is set, initialize the base class.
+        # Now that the path is set, initialise the base class.
         super().__init__(connections=[curve_1, curve_2], width=width, bias=bias, name=name)
 
         # Add path as a child for proper composite pattern hierarchy.

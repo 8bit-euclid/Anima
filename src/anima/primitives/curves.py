@@ -44,7 +44,7 @@ class Curve(Object):
         name: str = "Curve",
         **kwargs,
     ):
-        """Initialize the curve object.
+        """Initialise the curve object.
 
         Args:
             bl_object: The blender object to which this curve belongs.
@@ -226,7 +226,7 @@ class Curve(Object):
 
         Args:
             t: The parameter value.
-            normalise: Whether to normalize the tangent.
+            normalise: Whether to normalise the tangent.
 
         Returns:
             The tangent of the curve associated with parameter `t`.
@@ -239,7 +239,7 @@ class Curve(Object):
 
         Args:
             t: The parameter value.
-            normalise: Whether to normalize the normal.
+            normalise: Whether to normalise the normal.
 
         Returns:
             The normal of the curve associated with parameter `t`.
@@ -251,7 +251,7 @@ class Curve(Object):
 
         Args:
             t: The parameter value.
-            normalise: Whether to normalize the binormal.
+            normalise: Whether to normalise the binormal.
 
         Returns:
             The binormal of the curve associated with parameter `t`.

@@ -18,7 +18,7 @@ class CurveChain(Curve):
         create_joints: bool = True,
         name: str = "CurveChain",
     ):
-        """Initialize a curve chain with a list of curves.
+        """Initialise a curve chain with a list of curves.
 
         Args:
             curves: A list of curves to be chained together.
@@ -102,7 +102,7 @@ class CurveChain(Curve):
 
         Args:
             t: The canonical arc-length fraction in [0, 1].
-            normalise: Whether to normalize the tangent.
+            normalise: Whether to normalise the tangent.
 
         Returns:
             The tangent of the curve chain associated with parameter `t`.
@@ -115,7 +115,7 @@ class CurveChain(Curve):
 
         Args:
             t: The canonical arc-length fraction in [0, 1].
-            normalise: Whether to normalize the normal.
+            normalise: Whether to normalise the normal.
 
         Returns:
             The normal of the curve chain associated with parameter `t`.
@@ -372,7 +372,7 @@ class CurveLoop(CurveChain):
         create_joints: bool = False,
         name: str = "CurveLoop",
     ):
-        """Initialize a curve loop with a list of curves forming a closed loop.
+        """Initialise a curve loop with a list of curves forming a closed loop.
 
         Args:
             curves: A list of curves to be chained together in a closed loop.
