@@ -17,7 +17,7 @@ ANIMA
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - [GNU Make](https://www.gnu.org/software/make/) (for building, testing, and running)
 - [Python 3.13](https://www.python.org/downloads/) (matches the Python version bundled with Blender 5.1.2)
-- [Blender](https://www.blender.org/download/) (4.0+ recommended)
+- [Blender](https://www.blender.org/download/) 5.1.2 (matches the pinned `bpy` dependency and bundled Python 3.13)
 - [wmctrl](https://linux.die.net/man/1/wmctrl) (Linux only; used to focus the Blender window on hot reload).
 - [Visual Studio Code](https://code.visualstudio.com/) (optional, but recommended for development)
 
@@ -35,11 +35,12 @@ ANIMA
 
    ```toml
    [tool.blender]
-   version = "4.5.3"
+   version = "5.1.2"
    install-dir = "~/Applications/blender/"
    ```
 
-   > **Note:** Your Blender directory must follow the naming convention `blender-{version}-{platform}` (e.g., `blender-4.5.3-linux-x64`)
+   > **Note:** Keep the `bpy` dependency in `[project].dependencies` aligned with this version. Your Blender directory
+   > must follow the naming convention `blender-{version}-{platform}` (e.g., `blender-5.1.2-linux-x64`).
 
 3. **Install the Project**
    ```bash
@@ -67,8 +68,8 @@ The project includes several make targets for common development tasks. Run `mak
 | `make install-system-deps` | Install required system packages (e.g. wmctrl) |
 | `make run` | Run the project |
 | `make test` | Run all tests |
-| `make format` | Format code using black and isort |
-| `make lint` | Lint the project using pylint and flake8 |
+| `make format` | Format code using Ruff |
+| `make lint` | Lint the project using Ruff |
 | `make clean` | Clean build artifacts and cache files |
 | `make all` | Run the complete workflow (clean, format, lint, install, and test) |
 
@@ -77,10 +78,13 @@ The project includes several make targets for common development tasks. Run `mak
 To upgrade to a new Blender version:
 
 1. Install the new Blender version following the naming convention
-2. Update `version = "4.6.0"` in `pyproject.toml`
-3. Run `make install`
+2. Update `tool.blender.version` and the matching `bpy` dependency in `pyproject.toml`; check the Python requirement
+   and bundled NumPy version as well
+3. Run `make install` to update the project environment and `make install-blender-deps` to install dependencies into
+   Blender's Python environment
 
-The system automatically updates the `bpy` dependency and paths to match.
+The Blender installation path is derived from `tool.blender.install-dir` and `tool.blender.version`; the `bpy`
+dependency is pinned separately and must be kept in sync manually.
 
 ## Development Workflows
 
