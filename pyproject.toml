@@ -36,6 +36,7 @@ urls = { homepage = "https://github.com/8bit-euclid/Anima" }
 dev = [
    "ruff>=0.16.9", # Match the version pinned in .pre-commit-config.yaml
    "pre-commit>=4.6.2",
+   "pyright>=1.1.414",
 ]
 
 ## Setuptools configurations
@@ -56,6 +57,17 @@ testpaths = ["tests"]
 addopts = [
     "--ignore=tests/visual_tests/",
 ]
+
+[tool.pyright]
+include = [
+    "src/anima/utils/render_request.py",
+    "src/anima/utils/thermal.py",
+    "src/anima/utils/geometry.py",
+]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
 
 ## Ruff linter and formatter configurations
 [tool.ruff]
