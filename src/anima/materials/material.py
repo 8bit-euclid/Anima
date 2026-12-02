@@ -356,30 +356,26 @@ def to_rgba(color: RGB | RGBA | RGB8 | RGBA8 | HEX) -> RGBA:
 
 def rgb_to_rgb8(rgb: RGB) -> RGB8:
     """Convert a normalized float RGB tuple into 8-bit integer channels."""
-    if not _is_rgb_tuple(rgb, min_value=0.0, max_value=1.0):
-        raise ValueError("RGB values must be three floats from 0.0 to 1.0")
-    return tuple(_to_8bit_int(channel) for channel in rgb)
+    red, green, blue = _normalized_to_8bit_channels(rgb, 3, "RGB", "three")
+    return red, green, blue
 
 
 def rgba_to_rgba8(rgba: RGBA) -> RGBA8:
     """Convert a normalized float RGBA tuple into 8-bit integer channels."""
-    if not _is_rgba_tuple(rgba, min_value=0.0, max_value=1.0):
-        raise ValueError("RGBA values must be four floats from 0.0 to 1.0")
-    return tuple(_to_8bit_int(channel) for channel in rgba)
+    red, green, blue, alpha = _normalized_to_8bit_channels(rgba, 4, "RGBA", "four")
+    return red, green, blue, alpha
 
 
 def rgb8_to_rgb(rgb8: RGB8) -> RGB:
     """Convert an 8-bit integer RGB tuple into a normalized float tuple."""
-    if not _is_rgb8_tuple(rgb8):
-        raise ValueError("RGB8 values must be three integers from 0 to 255")
-    return tuple(_to_normalized_float(channel) for channel in rgb8)
+    red, green, blue = _8bit_to_normalized_channels(rgb8, 3, "RGB8", "three")
+    return red, green, blue
 
 
 def rgba8_to_rgba(rgba8: RGBA8) -> RGBA:
     """Convert an 8-bit integer RGBA tuple into a normalized float tuple."""
-    if not _is_rgba8_tuple(rgba8):
-        raise ValueError("RGBA8 values must be four integers from 0 to 255")
-    return tuple(_to_normalized_float(channel) for channel in rgba8)
+    red, green, blue, alpha = _8bit_to_normalized_channels(rgba8, 4, "RGBA8", "four")
+    return red, green, blue, alpha
 
 
 def srgb_to_linear_rgba(color: RGB | RGBA) -> RGBA:
@@ -474,15 +470,29 @@ def _is_rgba_tuple(value: object, *, min_value: float | int = 0.0, max_value: fl
 
 
 def _is_rgb8_tuple(value: object) -> bool:
-    return _is_color_tuple(value, 3, min_value=0, max_value=255) and all(
-        isinstance(channel, int) and not isinstance(channel, bool) for channel in value
-    )
+    return _is_color8_tuple(value, 3)
 
 
 def _is_rgba8_tuple(value: object) -> bool:
-    return _is_color_tuple(value, 4, min_value=0, max_value=255) and all(
+    return _is_color8_tuple(value, 4)
+
+
+def _is_color8_tuple(value: object, size: int) -> bool:
+    return _is_color_tuple(value, size, min_value=0, max_value=255) and all(
         isinstance(channel, int) and not isinstance(channel, bool) for channel in value
     )
+
+
+def _normalized_to_8bit_channels(color: tuple[float | int, ...], size: int, name: str, count: str) -> tuple[int, ...]:
+    if not _is_color_tuple(color, size, min_value=0.0, max_value=1.0):
+        raise ValueError(f"{name} values must be {count} floats from 0.0 to 1.0")
+    return tuple(_to_8bit_int(channel) for channel in color)
+
+
+def _8bit_to_normalized_channels(color: tuple[int, ...], size: int, name: str, count: str) -> tuple[float, ...]:
+    if not _is_color8_tuple(color, size):
+        raise ValueError(f"{name} values must be {count} integers from 0 to 255")
+    return tuple(_to_normalized_float(channel) for channel in color)
 
 
 def _is_hex_str(value: object) -> bool:
