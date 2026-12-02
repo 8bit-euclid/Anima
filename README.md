@@ -2,6 +2,11 @@ ANIMA
 
 # Anima
 
+[![Test Anima](https://github.com/8bit-euclid/Anima/actions/workflows/test_anima.yml/badge.svg?branch=main)](https://github.com/8bit-euclid/Anima/actions/workflows/test_anima.yml)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue)](https://www.python.org/downloads/)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE.md)
+[![Latest tag](https://img.shields.io/github/v/tag/8bit-euclid/Anima?sort=semver)](https://github.com/8bit-euclid/Anima/tags)
+
 **Anima** is a Python framework for Blender focused on mathematical visualizations, procedural animations, and educational content. It provides tools for animating curves, rendering LaTeX text, managing scenes, and supporting a streamlined development workflow.
 
 ## Features
