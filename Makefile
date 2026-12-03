@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: help all install install-dev install-debug install-release update install-blender-deps check-system-deps install-system-deps run render render-frame encode check-render-deps test test-verbose test-ignored bench format format-check lint typecheck lint-fix precommit-install precommit clean clean-all
+.PHONY: help all install install-dev install-debug install-release update install-blender-deps check-system-deps install-system-deps run render render-frame encode check-render-deps test test-verbose test-ignored bench format format-check lint type-check lint-fix precommit-install precommit clean clean-all
 
 # Required system (non-Python) binaries, checked before running
 SYSTEM_DEPS := wmctrl
@@ -110,7 +110,7 @@ lint: ## Lint the project using ruff
 	@echo "Linting the project..."
 	@uv run ruff check .
 
-typecheck: ## Type-check the configured source files using Pyright
+type-check: ## Type-check the configured source files using Pyright
 	@uv run pyright
 
 lint-fix: ## Lint and auto-fix issues

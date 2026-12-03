@@ -41,7 +41,7 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 
 - Run tests with `uv run pytest`, not system `pytest`. Run one file with `uv run pytest path/to/test_file.py`.
 - Visual tests are excluded from the default test run.
-- Before reporting work complete, run `make format`, `make lint` (ruff), `make typecheck`, and `make test`, unless it is obvious that the changes do not affect formatting, linting, type checking, or tests.
+- Before reporting work complete, run `make format`, `make lint` (ruff), `make type-check`, and `make test`, unless it is obvious that the changes do not affect formatting, linting, type checking, or tests.
 - Add or update tests for new behavior and bug fixes. A bug fix needs a regression test that fails without the fix.
 - Test observable behavior, not implementation details. Mock only external boundaries, such as `bpy`, `easybpy` (imported as `ebpy`), and LaTeX or subprocess calls. Do not mock internal collaborators.
 - Keep tests deterministic and independent of each other.
@@ -61,7 +61,7 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 - Annotate function parameters and return values when their contracts can be verified; keep existing annotations accurate when changing behavior.
 - Use Python 3.13 syntax (the project requires `>=3.13,<3.14`): built-in generics such as `list[int]` and `X | None` for nullable values.
 - Reflect accepted inputs and actual return values; avoid guessing, unnecessary `Any`, casts, or suppressions.
-- Pyright runs in strict mode on the source files listed in `pyproject.toml`; run `make typecheck`. Its scope does
+- Pyright runs in strict mode on the source files listed in `pyproject.toml`; run `make type-check`. Its scope does
   not yet cover the whole codebase, so inspect relevant callers when changing annotations elsewhere.
 
 ## Commit Messages

@@ -37,7 +37,7 @@ class TeXDocument:
         self.set_main_font(DEFAULT_FONT, DEFAULT_FONT_SIZE)
         return self
 
-    def set_document_class(self, name: str, options: str | list[str] | None = None):
+    def set_document_class(self, name: str, options: str | list[str] | None = None) -> TeXDocument:
         """Set the document class in the preamble.
 
         Args:
@@ -152,7 +152,7 @@ class TeXDocument:
         self._preamble.append(entry)
         return self
 
-    def add_to_body(self, text: str, font: str | None = None, font_size: int | float | None = None):
+    def add_to_body(self, text: str, font: str | None = None, font_size: int | float | None = None) -> TeXDocument:
         """Add text to the document body.
 
         Args:
@@ -163,7 +163,7 @@ class TeXDocument:
         Returns:
             This document.
         """
-        parts = []
+        parts: list[str] = []
         if font:
             parts.append(rf"\fontspec{{{font}}}")
         if font_size:
@@ -208,7 +208,7 @@ class TeXDocument:
         """
         assert self._body, "The document body is empty."
 
-        parts = []
+        parts: list[str] = []
         if body_only:
             # Only the body, no preamble
             parts.extend(self._body)
@@ -227,7 +227,7 @@ class TeXDocument:
 
         return "\n".join(parts)
 
-    def clear(self):
+    def clear(self) -> TeXDocument:
         """Clear all packages and commands."""
         self._document_class = None
         self._packages.clear()
