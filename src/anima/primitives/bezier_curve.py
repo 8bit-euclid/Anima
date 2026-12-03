@@ -1,3 +1,5 @@
+from typing import Self
+
 from anima.globals.general import Vector
 from anima.primitives.bezier_spline import BezierSpline
 from anima.primitives.curves import DEFAULT_LINE_WIDTH
@@ -42,7 +44,7 @@ class BezierCurve(BezierSpline):
             finally:
                 self._update_length()
 
-    def set_handle_0(self, position, relative=True):
+    def set_handle_0(self, position, relative=True) -> Self:
         """Set the handle position at point 0.
 
         Args:
@@ -55,7 +57,7 @@ class BezierCurve(BezierSpline):
         self.set_right_handle(0, position, relative)
         return self
 
-    def set_handle_1(self, position, relative=True):
+    def set_handle_1(self, position, relative=True) -> Self:
         """Set the handle position at point 1.
 
         Args:

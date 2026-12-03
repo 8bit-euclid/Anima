@@ -167,7 +167,7 @@ def set_material_properties(
     sheen_weight: float | None = None,
     emission_strength: float | None = None,
     opacity: float | None = None,
-):
+) -> None:
     """Update the given color and shader properties of a material, leaving those set to None unchanged.
 
     Args:

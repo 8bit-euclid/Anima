@@ -52,23 +52,23 @@ class DashedCurve(Curve):
         super().unhide()
         self._base_curve.hide()
 
-    def auto_adjust(self):
+    def auto_adjust(self) -> None:
         """Perform no automatic adjustment."""
         pass
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> None:
         """Set the width of this curve and each generated dash."""
         super().set_width(width)
         for d in self._dashes:
             d.curve.width = width
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> None:
         """Set the bias of this curve and each generated dash."""
         super().set_bias(bias)
         for d in self._dashes:
             d.curve.bias = bias
 
-    def set_offset(self, offs: float):
+    def set_offset(self, offs: float) -> None:
         """Set the curve's dash offset."""
         self._offset = self._normalised_offset(offs)
         self._update_param_0()

@@ -35,7 +35,7 @@ def run_lesson(
     use_default_lighting: bool = True,
     render_settings: RenderSettings | None = None,
     render_request: RenderRequest | None = None,
-):
+) -> None:
     """Bootstrap Blender, build a lesson's scene, then start playback (or render it, if requested).
 
     Args:

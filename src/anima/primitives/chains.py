@@ -61,7 +61,7 @@ class CurveChain(Curve):
         self.set_width(width)
         self.set_bias(bias)
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> None:
         """Set the width of the curve chain.
 
         Args:
@@ -73,7 +73,7 @@ class CurveChain(Curve):
         self._update_length()
         self._refresh_param_state()
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> None:
         """Set the bias of the curve chain.
 
         Args:
@@ -412,11 +412,11 @@ class CurveLoop(CurveChain):
             self._update_length()
         self._apply_loop_params()
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> None:
         """Set loop width and restore joint visibility for the current parameter interval."""
         super().set_width(width)
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> None:
         """Set loop bias and restore joint visibility for the current parameter interval."""
         super().set_bias(bias)
 

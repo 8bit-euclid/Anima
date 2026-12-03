@@ -35,7 +35,7 @@ from anima.scene.setup import configure_camera, configure_lighting
 # fmt: on
 
 
-def build_scene(start_time: str, end_time: str):
+def build_scene(start_time: str, end_time: str) -> None:
     """Build the default demo scene. Used when `ANIMA_SCRIPT` is not set.
 
     See `anima.runtime.run_lesson` for the shared bootstrap this relies on, and

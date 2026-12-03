@@ -12,7 +12,7 @@ class TeXObject(Object):
         self.rendered: bool = True
         self.sub_objects: tuple = ()
 
-    def add_child(self, object: TeXObject):
+    def add_child(self, object: TeXObject) -> None:
         """Adds an object (of type TeXObject) as a child and sets current object as its parent.
 
         Args:

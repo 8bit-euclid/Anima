@@ -23,7 +23,7 @@ _MATERIAL_ACTION_COPY_MEMO = object()
 _OBJECT_COPY_MEMO = object()
 
 
-def clip(val: int | float, min_val: int | float, max_val: int | float):
+def clip(val: int | float, min_val: int | float, max_val: int | float) -> int | float:
     """Limit a value to the inclusive range from `min_val` to `max_val`."""
     assert min_val <= max_val, (
         f"Minimum value must be less than or equal to maximum value. {val} [{min_val}, {max_val}]"
@@ -31,12 +31,12 @@ def clip(val: int | float, min_val: int | float, max_val: int | float):
     return min(max(val, min_val), max_val)
 
 
-def reciprocal(val: int | float, if_val_0: int | float = 0):
+def reciprocal(val: int | float, if_val_0: int | float = 0) -> float | int:
     """Return the reciprocal of `val`, or `if_val_0` when `val` is near zero."""
     return 1 / val if not math.isclose(val, 0) else if_val_0
 
 
-def assert_2d(dim):
+def assert_2d(dim) -> None:
     """Assert that `dim` is 2."""
     assert dim == 2, "Can only handle 2D, currently."
 
@@ -82,7 +82,7 @@ def are_vectors_close(
     v_2: Vector | Iterable,
     rel_tol: float = DEFAULT_RELATIVE_SMALL,
     abs_tol: float = DEFAULT_ABSOLUTE_SMALL,
-):
+) -> bool:
     """Compare corresponding vector components using the supplied tolerances."""
     for a_1, a_2 in zip(v_1, v_2):
         if not math.isclose(a_1, a_2, rel_tol=rel_tol, abs_tol=abs_tol):
@@ -90,7 +90,7 @@ def are_vectors_close(
     return True
 
 
-def clear_scene():
+def clear_scene() -> None:
     """Delete all Blender objects and forget registered backgrounds."""
     from anima.scene.state import clear_backgrounds
 
@@ -110,7 +110,7 @@ def create_mesh(name: str, verts, faces=None, edges=None):
     return mesh
 
 
-def link_object(obj):
+def link_object(obj) -> None:
     """Link a Blender object to the active collection."""
     bpy.context.collection.objects.link(obj)
 
@@ -196,7 +196,7 @@ def add_empty(name="Empty", location=(0, 0, 0), parent=None):
     return obj
 
 
-def make_active(obj):
+def make_active(obj) -> None:
     """Select `obj` and make it the active Blender object."""
     bpy.context.view_layer.objects.active = obj
     deselect_all()
@@ -208,13 +208,13 @@ def active_object():
     return bpy.context.view_layer.objects.active
 
 
-def deselect_all():
+def deselect_all() -> None:
     """Deselect all Blender objects and clear the active object."""
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = None
 
 
-def hide_relationship_lines():
+def hide_relationship_lines() -> None:
     """Hide relationship lines in the first 3D viewport of the current screen."""
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
@@ -285,7 +285,7 @@ def add_cuboid(length: float, width: float, height: float, location=(0, 0, 0)) -
     return cube
 
 
-def set_mode(mode: str):
+def set_mode(mode: str) -> None:
     """Sets the current mode to the specified mode.
 
     Args:
@@ -293,24 +293,24 @@ def set_mode(mode: str):
     bpy.ops.object.mode_set(mode=mode)
 
 
-def set_edit_mode():
+def set_edit_mode() -> None:
     """Sets the current mode to EDIT mode."""
     set_mode("EDIT")
 
 
-def set_object_mode():
+def set_object_mode() -> None:
     """Sets the current mode to OBJECT mode."""
     set_mode("OBJECT")
 
 
-def flip_normals_active_obj():
+def flip_normals_active_obj() -> None:
     """Flips the normals of the active object in edit mode."""
     set_edit_mode()
     bpy.ops.mesh.flip_normals()
     set_object_mode()
 
 
-def extrude_active_obj(displacement: Vector):
+def extrude_active_obj(displacement: Vector) -> None:
     """Extrudes the active object in edit mode by the given displacement vector.
 
     Args:
@@ -320,7 +320,7 @@ def extrude_active_obj(displacement: Vector):
     set_object_mode()
 
 
-def save_as(file_name: str):
+def save_as(file_name: str) -> None:
     """Saves the current Blender file with the given file name.
 
     Args:
@@ -345,7 +345,7 @@ def get_pyproject_path() -> Path:
     return pyproject
 
 
-def is_blender_object(obj):
+def is_blender_object(obj) -> bool:
     """Check if the object is a Blender object by checking its type.
 
     Args:
@@ -356,7 +356,7 @@ def is_blender_object(obj):
     return isinstance(obj, bpy.types.Object)
 
 
-def is_animable(object):
+def is_animable(object) -> bool:
     """Check if the object is animable, i.e. it is a subclass of BaseObject."""
     from ..primitives.object import Object
 
@@ -385,19 +385,19 @@ ORIGINAL_STDOUT = sys.stdout
 ORIGINAL_STDERR = sys.stderr
 
 
-def disable_print():
+def disable_print() -> None:
     """Disable printing by redirecting sys.stdout to None."""
     sys.stdout = None
     sys.stderr = None
 
 
-def enable_print():
+def enable_print() -> None:
     """Enable printing by restoring sys.stdout to its original state."""
     sys.stdout = ORIGINAL_STDOUT
     sys.stderr = ORIGINAL_STDERR
 
 
-def has_instance_variable(obj, name):
+def has_instance_variable(obj, name) -> bool:
     """Return whether `name` is a non-callable instance attribute on `obj`."""
     if not hasattr(obj, name):
         return False

@@ -86,7 +86,7 @@ class BlenderProcess:
         self._input_monitor._reload_main()
         return self
 
-    def quit(self):
+    def quit(self) -> None:
         """Quit Blender gracefully."""
         self._input_monitor.quit_blender()
 
@@ -280,7 +280,7 @@ def restore_viewport_state(state: dict) -> None:
     logger.debug("Restored the previous 3D viewport view")
 
 
-def configure_blender_viewport():
+def configure_blender_viewport() -> None:
     """Configure the Blender 3D viewport to top view."""
     override = _get_viewport_override()
     if override is None:
@@ -307,7 +307,7 @@ def set_viewport_shading(shading: str = "MATERIAL") -> None:
     override["space_data"].shading.type = shading
 
 
-def frame_scene_in_viewport(zoom_delta: float = 0):
+def frame_scene_in_viewport(zoom_delta: float = 0) -> None:
     """Zoom the 3D viewport so that all visible scene objects fit in view.
 
     Args:
@@ -339,7 +339,7 @@ def frame_scene_in_viewport(zoom_delta: float = 0):
         prefs.smooth_view = smooth_view
 
 
-def configure_blender_panes(sidebar_frac: float = 0.18, properties_height: int = 0):
+def configure_blender_panes(sidebar_frac: float = 0.18, properties_height: int = 0) -> None:
     """Arrange the right-hand outliner/properties column.
 
     Moves area edges to reach an absolute target layout, so calling this repeatedly

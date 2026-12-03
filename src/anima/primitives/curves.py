@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Callable
+from typing import Self
 
 import bpy
 
@@ -67,7 +68,7 @@ class Curve(Object):
         # Store current length (need to manually update every time geometry is changed).
         self._update_length()
 
-    def set_param_0(self, param: float):
+    def set_param_0(self, param: float) -> Self:
         """Set the parameter value for the start of the curve. Forwards to _set_param().
 
         Args:
@@ -79,7 +80,7 @@ class Curve(Object):
         self._set_param(param, 0)
         return self
 
-    def set_param_1(self, param: float):
+    def set_param_1(self, param: float) -> Self:
         """Set the parameter value for the end of the curve. Forwards to _set_param().
 
         Args:
@@ -91,7 +92,7 @@ class Curve(Object):
         self._set_param(param, 1)
         return self
 
-    def set_attachment_0(self, attmnt: type[Attachment]):
+    def set_attachment_0(self, attmnt: type[Attachment]) -> Self:
         """Set the attachment for the start of the curve. Forwards to _set_attachment().
 
         Args:
@@ -103,7 +104,7 @@ class Curve(Object):
         self._set_attachment(attmnt, 0)
         return self
 
-    def set_attachment_1(self, attmnt: type[Attachment]):
+    def set_attachment_1(self, attmnt: type[Attachment]) -> Self:
         """Set the attachment for the end of the curve. Forwards to _set_attachment().
 
         Args:

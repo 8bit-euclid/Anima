@@ -1,6 +1,7 @@
 import bisect
 import math
 from enum import Enum
+from typing import Self
 
 import bpy
 
@@ -106,13 +107,13 @@ class Joint(Attachment, Curve, Mesh):
         if shared_parent is not None and shared_parent is curve_2.parent:
             shared_parent.add_child(self)
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> Self:
         """Set the joint width, rebuild its geometry, and return this joint."""
         self._width = width
         self._update_geometry()
         return self
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> Self:
         """Set the joint bias, rebuild its geometry, and return this joint."""
         self._bias = bias
         self._update_geometry()
@@ -134,7 +135,7 @@ class Joint(Attachment, Curve, Mesh):
         """Return the joint path length up to parameter `u`."""
         return self._path.length(u)
 
-    def offset_distance(self):
+    def offset_distance(self) -> float:
         """Return the joint's current offset distance."""
         return self._offset_distance
 

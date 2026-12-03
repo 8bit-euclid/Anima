@@ -4,6 +4,7 @@ import os
 import sys
 import tomllib
 from pathlib import Path
+from types import ModuleType
 
 from anima.diagnostics import logger
 
@@ -79,7 +80,7 @@ def get_course_root() -> Path:
     return get_script_path().parent.parent
 
 
-def import_course_module(module_name: str):
+def import_course_module(module_name: str) -> ModuleType:
     """Import a module from the current lesson's course package.
 
     Adds the course's parent directory to `sys.path` (once) so the course folder
@@ -99,7 +100,7 @@ def import_course_module(module_name: str):
     return importlib.import_module(f"{course_root.name}.{module_name}")
 
 
-def import_shared_module(module_name: str):
+def import_shared_module(module_name: str) -> ModuleType:
     """Import a module from the shared `common/` package at the Courses root.
 
     Adds the Courses root to `sys.path` (once) so the `common/` package is importable, then imports
@@ -164,7 +165,7 @@ def get_blender_config():
     return get_pyproject_config_entry("tool.blender")
 
 
-def validate_project_configuration():
+def validate_project_configuration() -> None:
     """Validate that required project configuration is set in pyproject.toml."""
     errors = []
     path = get_blender_config().get("install-dir", "")
@@ -181,7 +182,7 @@ def validate_project_configuration():
         )
 
 
-def configure_project_reload():
+def configure_project_reload() -> None:
     """Configure the script to auto-reload modules when code changes are detected."""
 
     proj_name = get_project_name()
