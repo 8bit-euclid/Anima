@@ -23,7 +23,7 @@ class BlenderInputMonitor:
         self._stop_listener = threading.Event()
         self._subproc_manager = subproc_manager
 
-    def start(self):
+    def start(self) -> None:
         """Start the hotkey listener thread."""
         if not sys.stdin.isatty():
             logger.warning("stdin not a TTY; hotkey listener disabled")
@@ -31,7 +31,7 @@ class BlenderInputMonitor:
         self._listener_thread = threading.Thread(target=self._listen_for_hotkeys, daemon=True)
         self._listener_thread.start()
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the hotkey listener thread."""
         if self._listener_thread and self._listener_thread.is_alive():
             logger.debug("Stopping hotkey listener thread...")
@@ -40,7 +40,7 @@ class BlenderInputMonitor:
             if self._listener_thread.is_alive():
                 logger.warning("Listener thread did not stop gracefully")
 
-    def execute(self, func: callable, *args: tuple, **kwargs: dict):
+    def execute(self, func: callable, *args: tuple, **kwargs: dict) -> bool:
         """Run a callable object in the Blender Python environment.
 
         Args:
@@ -86,7 +86,7 @@ class BlenderInputMonitor:
 
         self._socket.execute(call)
 
-    def quit_blender(self):
+    def quit_blender(self) -> None:
         """Quit Blender gracefully."""
 
         def call():

@@ -63,6 +63,7 @@ include = [
     "src/anima/utils/render_request.py",
     "src/anima/utils/thermal.py",
     "src/anima/utils/geometry.py",
+    "src/anima/latex/tex_document.py",
 ]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"

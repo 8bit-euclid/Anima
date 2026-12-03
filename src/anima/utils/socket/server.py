@@ -42,7 +42,7 @@ class BlenderSocketServer:
         # Single queue for all commands (CALL,CODE) to be executed on main thread
         self._command_queue: queue.Queue[bytes] = queue.Queue(maxsize=10)
 
-    def start(self):
+    def start(self) -> None:
         """Start the socket server and register the command processing timer."""
         if self._is_running:
             logger.info("Socket server already running, skipping start")
@@ -60,7 +60,7 @@ class BlenderSocketServer:
 
         logger.info(f"Blender socket server started on {TCP_HOST}:{TCP_PORT}")
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the socket server and cleanup."""
         if self._is_running:
             process_cmds = self._execute_queued_commands
