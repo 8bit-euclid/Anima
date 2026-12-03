@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Callable
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 import bpy
 
@@ -10,6 +10,9 @@ from anima.globals.general import Vector, reciprocal
 
 from .attachments import Attachment
 from .object import Object
+
+if TYPE_CHECKING:
+    from anima.primitives.dashed_curves import DashedCurve
 
 # Line widths
 DEFAULT_LINE_WIDTH = 0.015
@@ -121,7 +124,7 @@ class Curve(Object):
         dash_len: float = DEFAULT_DASH_LENGTH,
         gap_len: float = DEFAULT_GAP_LENGTH,
         offset: float = 0.0,
-    ):
+    ) -> DashedCurve:
         """Instantiates and returns the dashed version of this curve. Note: DashedCurve hides this curve.
 
         Args:
@@ -202,7 +205,7 @@ class Curve(Object):
         apply_profile_material(self, image)
 
     @abstractmethod
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> Self | None:
         """Set the swept profile width of the curve.
 
         A line segment profile is swept along the curve.
@@ -213,7 +216,7 @@ class Curve(Object):
         self._width = width
 
     @abstractmethod
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> Self | None:
         """Set the lateral offset of the curve's profile.
 
         A bias of 1 offsets the curve to the right (looking along the tangent) by half the width; -1 offsets it to

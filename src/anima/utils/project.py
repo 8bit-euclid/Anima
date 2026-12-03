@@ -5,6 +5,7 @@ import sys
 import tomllib
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 from anima.diagnostics import logger
 
@@ -137,7 +138,7 @@ def get_pyproject_config() -> dict:
 
 
 @functools.lru_cache
-def get_pyproject_config_entry(key_path: str, default=None):
+def get_pyproject_config_entry(key_path: str, default=None) -> Any:
     """Retrieve a value from pyproject.toml using a dotted key path.
 
     Args:
@@ -157,7 +158,7 @@ def get_pyproject_config_entry(key_path: str, default=None):
     return value
 
 
-def get_blender_config():
+def get_blender_config() -> Any:
     """Get Blender configuration from pyproject.toml.
 
     Returns:

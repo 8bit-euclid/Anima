@@ -126,7 +126,7 @@ class Mesh(Object):
         return empty
 
     @property
-    def vertices(self):
+    def vertices(self) -> bpy.types.bpy_prop_collection:
         """Get the mesh's vertices.
 
         Returns:
@@ -135,7 +135,7 @@ class Mesh(Object):
         return self.object.data.vertices
 
     @property
-    def faces(self):
+    def faces(self) -> bpy.types.bpy_prop_collection:
         """Get the mesh's faces.
 
         Returns:
@@ -144,7 +144,7 @@ class Mesh(Object):
         return self.object.data.polygons
 
     @property
-    def edges(self):
+    def edges(self) -> bpy.types.bpy_prop_collection:
         """Get the mesh's edges.
 
         Returns:

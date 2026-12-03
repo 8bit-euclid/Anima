@@ -263,7 +263,7 @@ def get_material_opacity(mat: bpy.types.Material) -> float:
     return float(bsdf.inputs["Alpha"].default_value)
 
 
-def create_area_light(name: str = "Key Light"):
+def create_area_light(name: str = "Key Light") -> bpy.types.Object:
     """Create an area light in the scene.
 
     Args:

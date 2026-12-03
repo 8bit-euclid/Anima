@@ -96,7 +96,9 @@ def configure_render(settings: RenderSettings | None = None) -> RenderSettings:
     return settings
 
 
-def ensure_camera(location: tuple[float, float, float] = (0, 0, 10), orthographic_scale: float | None = None):
+def ensure_camera(
+    location: tuple[float, float, float] = (0, 0, 10), orthographic_scale: float | None = None
+) -> bpy.types.Object:
     """Make sure the scene has an active camera, creating a top-down one if needed.
 
     Args:

@@ -103,6 +103,7 @@ extend-select = [
     "D101",
     "D102",
     "D103",
+    "ANN201",
     "D205",
     "D405",
     "D411",
@@ -138,6 +139,7 @@ ignore = [
     "DOC402",
     "DOC403",
     "DOC501",
+    "ANN201",
 ]
 "src/anima/main.py" = ["E402", "F401"]
 "src/anima/primitives/points.py" = ["F403", "F405"]

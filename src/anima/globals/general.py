@@ -41,17 +41,17 @@ def assert_2d(dim) -> None:
     assert dim == 2, "Can only handle 2D, currently."
 
 
-def make_2d_vector(v=(0, 0)):
+def make_2d_vector(v=(0, 0)) -> Vector:
     """Convert a vector-like value to a two-dimensional vector."""
     return Vector(v).resized(2)
 
 
-def make_3d_vector(v=(0, 0, 0)):
+def make_3d_vector(v=(0, 0, 0)) -> Vector:
     """Convert a vector-like value to a three-dimensional vector."""
     return Vector(v).resized(3)
 
 
-def rotate_90(vector: Vector, clockwise=False):
+def rotate_90(vector: Vector, clockwise=False) -> Vector:
     """Rotate a 2D vector by 90 degrees in the selected direction."""
     assert math.isclose(0, vector.z), "This only applies in 2D."
 
@@ -98,7 +98,7 @@ def clear_scene() -> None:
     bpy.data.batch_remove(ids=tuple(bpy.data.objects))
 
 
-def create_mesh(name: str, verts, faces=None, edges=None):
+def create_mesh(name: str, verts, faces=None, edges=None) -> bpy.types.Mesh:
     """Creates and returns a mesh with a set of vertices, faces, and edges."""
     if edges is None:
         edges = []
@@ -115,7 +115,7 @@ def link_object(obj) -> None:
     bpy.context.collection.objects.link(obj)
 
 
-def add_object(name: str = "Object", data=None, parent=None):
+def add_object(name: str = "Object", data=None, parent=None) -> bpy.types.Object:
     """Create and link a Blender object, optionally with data and a parent."""
     if data is None:
         data = bpy.data.meshes.new(name=name)  # Create empty mesh
@@ -125,7 +125,7 @@ def add_object(name: str = "Object", data=None, parent=None):
     return obj
 
 
-def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None):
+def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None) -> bpy.types.Object | None:
     """Copy a Blender object along with its data and material assignments."""
     if obj is None:
         return None
@@ -185,7 +185,7 @@ def deepcopy_object(obj, name=None, *, memo: dict[int, Any] | None = None):
     return new_obj
 
 
-def add_empty(name="Empty", location=(0, 0, 0), parent=None):
+def add_empty(name="Empty", location=(0, 0, 0), parent=None) -> bpy.types.Object:
     """Create and link an empty Blender object at `location`."""
     obj = bpy.data.objects.new(name, None)
     obj.empty_display_type = "CIRCLE"
@@ -203,7 +203,7 @@ def make_active(obj) -> None:
     obj.select_set(True)
 
 
-def active_object():
+def active_object() -> bpy.types.Object | None:
     """Return the active object in the current Blender view layer."""
     return bpy.context.view_layer.objects.active
 
@@ -223,7 +223,7 @@ def hide_relationship_lines() -> None:
             break
 
 
-def add_empty_hook(name, parent, vertex_index):
+def add_empty_hook(name, parent, vertex_index) -> bpy.types.Modifier:
     """Create a hidden hook empty for one vertex of a Blender object."""
     hook = ebpy.add_hook(parent)
     hook.object = add_empty(name, parent.data.vertices[vertex_index].co)
@@ -234,7 +234,7 @@ def add_empty_hook(name, parent, vertex_index):
     return hook
 
 
-def add_line_segment(name: str, point_0, point_1):
+def add_line_segment(name: str, point_0, point_1) -> bpy.types.Object:
     """Create a Blender curve object containing one straight Bezier segment."""
     # Create a new curve object
     curve_data = bpy.data.curves.new(name=name, type="CURVE")
@@ -250,13 +250,13 @@ def add_line_segment(name: str, point_0, point_1):
     return add_object(name, curve_data)
 
 
-def add_circle(radius: float = 1, centre=(0, 0, 0)):
+def add_circle(radius: float = 1, centre=(0, 0, 0)) -> bpy.types.Object | None:
     """Create a NURBS circle and return it as the active Blender object."""
     bpy.ops.curve.primitive_nurbs_circle_add(radius=radius, location=centre, scale=(1, 1, 1))
     return active_object()
 
 
-def add_square(size: float = 1, location=(0, 0, 0)):
+def add_square(size: float = 1, location=(0, 0, 0)) -> bpy.types.Object | None:
     """Create a square plane and return it as the active Blender object."""
     bpy.ops.mesh.primitive_plane_add(size=size, location=location)
     return active_object()
@@ -363,7 +363,7 @@ def is_animable(object) -> bool:
     return issubclass(type(object), Object)
 
 
-def get_blender_object(object):
+def get_blender_object(object) -> bpy.types.Object:
     """Get the Blender object from an animable object or return the object itself if it is a Blender object.
 
     Returns:
