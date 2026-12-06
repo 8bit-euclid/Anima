@@ -79,7 +79,7 @@ class GlyphBody(Mesh):
         self._outline = outline
         self._mesh_quality: MeshQuality = mesh_quality or MeshQuality.minimal()
         self._vertices: list[Vector] = []  # 2D vertices
-        self._faces: list[tuple[int, int, int]] = []  # Triangular faces
+        self._faces: list[tuple[int, ...]] = []  # Triangular faces
         self._contour_areas_and_depths: tuple[tuple[float, int], ...] = ()
 
         super().__init__(name=name)

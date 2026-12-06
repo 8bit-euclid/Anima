@@ -63,8 +63,8 @@ class Curve(Object):
         self._bias = bias
         self._param_0 = 0.0
         self._param_1 = 1.0
-        self._attachment_0: type[Attachment] = None
-        self._attachment_1: type[Attachment] = None
+        self._attachment_0: Attachment | None = None
+        self._attachment_1: Attachment | None = None
         self._length = 0.0
         self._length_inverse = 0.0
 
@@ -95,7 +95,7 @@ class Curve(Object):
         self._set_param(param, 1)
         return self
 
-    def set_attachment_0(self, attmnt: type[Attachment]) -> Self:
+    def set_attachment_0(self, attmnt: Attachment) -> Self:
         """Set the attachment for the start of the curve. Forwards to _set_attachment().
 
         Args:
@@ -107,7 +107,7 @@ class Curve(Object):
         self._set_attachment(attmnt, 0)
         return self
 
-    def set_attachment_1(self, attmnt: type[Attachment]) -> Self:
+    def set_attachment_1(self, attmnt: Attachment) -> Self:
         """Set the attachment for the end of the curve. Forwards to _set_attachment().
 
         Args:
@@ -378,7 +378,7 @@ class Curve(Object):
         self.set_param_1(param)
 
     @property
-    def attachment_0(self) -> float:
+    def attachment_0(self) -> Attachment | None:
         """Get the curve's attachment_0.
 
         Returns:
@@ -387,7 +387,7 @@ class Curve(Object):
         return self._attachment_0
 
     @attachment_0.setter
-    def attachment_0(self, attmnt: type[Attachment]):
+    def attachment_0(self, attmnt: Attachment):
         """Set the curve's attachment_0.
 
         Args:
@@ -396,7 +396,7 @@ class Curve(Object):
         self.set_attachment_0(attmnt)
 
     @property
-    def attachment_1(self) -> float:
+    def attachment_1(self) -> Attachment | None:
         """Get the curve's attachment_1.
 
         Returns:
@@ -405,7 +405,7 @@ class Curve(Object):
         return self._attachment_1
 
     @attachment_1.setter
-    def attachment_1(self, attmnt: type[Attachment]):
+    def attachment_1(self, attmnt: Attachment):
         """Set the curve's attachment_1.
 
         Args:
@@ -444,7 +444,7 @@ class Curve(Object):
         """Update the parameter value for the end of the curve."""
         self.set_param_1(self._param_1)
 
-    def _set_attachment(self, attmnt: type[Attachment], end_idx: int):
+    def _set_attachment(self, attmnt: Attachment, end_idx: int):
         """Set the attachment for the start or end of the curve.
 
         Args:
@@ -481,7 +481,7 @@ class Curve(Object):
         """
         pass
 
-    def _attachments(self):
+    def _attachments(self) -> list[Attachment | None]:
         """Get the attachments at both ends of the curve.
 
         Returns:

@@ -165,7 +165,7 @@ class GlyphBorder(Object):
         return self
 
     def _hierarchy_objects(self) -> Iterator[Object]:
-        pending = [self]
+        pending: list[Object] = [self]
         while pending:
             node = pending.pop()
             yield node

@@ -313,7 +313,7 @@ class TeXDocumentProcessor:
             elif {"x", "y", "width", "height"} <= attrs.keys():
                 rule_id = f"rule-{len(glyph_paths)}"
                 glyph_paths[rule_id] = path
-                signature = tuple(attrs[key] for key in ("x", "y", "width", "height"))
+                signature = attrs["x"], attrs["y"], attrs["width"], attrs["height"]
                 rule_paths.setdefault(signature, []).append(rule_id)
             else:
                 logger.debug("Ignoring SVG path without an ID or recognized standalone shape attributes.")
@@ -401,7 +401,12 @@ class TeXDocumentProcessor:
                 glyph_positions.append((gid, (x, -y), character, display_label))
                 use_index += 1
             elif tag == "rect":
-                signature = tuple(element.attrib.get(key, "") for key in ("x", "y", "width", "height"))
+                signature = (
+                    element.attrib.get("x", ""),
+                    element.attrib.get("y", ""),
+                    element.attrib.get("width", ""),
+                    element.attrib.get("height", ""),
+                )
                 matching_rules = rule_paths.get(signature)
                 if matching_rules:
                     rule_id = matching_rules.pop(0)
@@ -681,7 +686,7 @@ def _extract_text_glyphs(svg_file: Path) -> list[tuple[str | None, str | None]]:
         for css_class, family in re.findall(r"text\.([^{\s]+)\s*\{[^}]*font-family:\s*([^;}\s]+)", element.text):
             text_families[css_class] = family.strip("'\"")
 
-    text_glyphs: list[tuple[str, str | None]] = []
+    text_glyphs: list[tuple[str | None, str | None]] = []
     for element in _iter_rendered_elements(root):
         if element.tag.rsplit("}", 1)[-1] == "text":
             css_class = element.attrib.get("class", "")

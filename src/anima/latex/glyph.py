@@ -45,7 +45,7 @@ class Glyph(Object):
     def __init__(
         self,
         outline: svgtools.Path,
-        name: str = None,
+        name: str | None = None,
         mesh_quality: MeshQuality | None = None,
         *,
         with_border: bool = False,

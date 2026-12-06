@@ -15,13 +15,13 @@ class DashedCurve(Curve):
 
     @dataclass
     class Dash:
-        curve: type[Curve] = field(default=None)
+        curve: Curve | None = field(default=None)
         ref_param_0: float = field(default=0.0)
         ref_param_1: float = field(default=0.0)
 
     def __init__(
         self,
-        curve: type[Curve],
+        curve: Curve,
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         dash_len: float = DEFAULT_DASH_LENGTH,
@@ -158,7 +158,7 @@ class DashedCurve(Curve):
 
         # Todo - remove any extra dash curves.
 
-    def _check_dash_len(self, crv: type[Curve]):
+    def _check_dash_len(self, crv: Curve):
         # If joints exist, ensure that the dash length is not smaller than any of them.
         if isinstance(crv, CurveChain):
             for c in crv._all_entities:

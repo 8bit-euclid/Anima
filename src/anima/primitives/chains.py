@@ -1,5 +1,6 @@
 import bisect
 import math
+from typing import cast
 
 from anima.globals.general import Vector, are_vectors_close, clip, reciprocal
 
@@ -12,7 +13,7 @@ class CurveChain(Curve):
 
     def __init__(
         self,
-        curves: list[type[Curve]],
+        curves: list[Curve],
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         create_joints: bool = True,
@@ -30,8 +31,8 @@ class CurveChain(Curve):
         """
         for c in curves:
             assert not isinstance(c, Joint), "The curves in a curve chain cannot be joints."
-        self._curves: list[type[Curve]] = curves
-        self._joints: list[type[Joint]] = []
+        self._curves: list[Curve] = curves
+        self._joints: list[Joint] = []
         self._source_curve_cumu_lengths: list[float] = []
         self._reveal_entity_cumu_lengths: list[float] = []
         self._reveal_entity_lengths: list[float] = []
@@ -136,21 +137,21 @@ class CurveChain(Curve):
         return t * self._length
 
     @property
-    def curves(self) -> list[type[Curve]]:
+    def curves(self) -> list[Curve]:
         """Get the list of curves in the curve chain (excluding joints).
 
         Returns:
-            list[type[Curve]]: A list of curves in the curve chain.
+            A list of curves in the curve chain.
         """
         return self._curves
 
     # Private methods -------------------------------------------------------------------------------------- #
     @property
-    def _all_entities(self) -> list[type[Curve]]:
+    def _all_entities(self) -> list[Curve]:
         """Get the list of all entities in the curve chain (curves and joints).
 
         Returns:
-            list[type[Curve]]: A list of all entities in the curve chain (curves and joints).
+            A list of all entities in the curve chain (curves and joints).
         """
         curves = self._curves
         joints = self._joints
@@ -245,7 +246,7 @@ class CurveChain(Curve):
         # TODO: Implement attachment update for curve chains.
         super()._update_attachment(end_index)
 
-    def _compute_source_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_source_curve_info(self, param: float) -> tuple[Curve, int, float]:
         """Map canonical chain distance to a source curve and its local parameter.
 
         Args:
@@ -259,20 +260,20 @@ class CurveChain(Curve):
 
         arc_len = param * self._length
         idx = bisect.bisect_left(cumu_lens, arc_len) - 1
-        idx = clip(idx, 0, sz - 1)
+        idx = cast(int, clip(idx, 0, sz - 1))
         crv = self._curves[idx]
         local_len = arc_len - cumu_lens[idx]
         crv_param = clip(local_len * crv._length_inverse, 0, 1)
         return crv, idx, crv_param
 
-    def _compute_reveal_entity_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_reveal_entity_info(self, param: float) -> tuple[Curve, int, float]:
         """Map canonical chain distance to a reveal entity and its local parameter."""
         cumu_lens = self._reveal_entity_cumu_lengths
         sz = len(cumu_lens)
 
         arc_len = param * self._length
         idx = bisect.bisect_left(cumu_lens, arc_len) - 1
-        idx = clip(idx, 0, sz - 1)
+        idx = cast(int, clip(idx, 0, sz - 1))
         crv = self._all_entities[idx]
         local_len = arc_len - cumu_lens[idx]
         entity_len = self._reveal_entity_lengths[idx]
@@ -366,7 +367,7 @@ class CurveLoop(CurveChain):
 
     def __init__(
         self,
-        curves: list[type[Curve]],
+        curves: list[Curve],
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         create_joints: bool = False,
@@ -424,7 +425,7 @@ class CurveLoop(CurveChain):
         self._apply_loop_params(force=True)
 
     @property
-    def _all_entities(self) -> list[type[Curve]]:
+    def _all_entities(self) -> list[Curve]:
         """Return loop curves interleaved with their joints, including the closing joint."""
         entities = []
         for i, curve in enumerate(self._curves):
@@ -433,12 +434,12 @@ class CurveLoop(CurveChain):
                 entities.append(self._joints[i])
         return entities
 
-    def _compute_source_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_source_curve_info(self, param: float) -> tuple[Curve, int, float]:
         """Map any parameter to a location on the closed loop, wrapping by one turn."""
         wrapped_param = param if 0.0 < param <= 1.0 else param % 1.0
         return super()._compute_source_curve_info(wrapped_param)
 
-    def _compute_reveal_entity_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_reveal_entity_info(self, param: float) -> tuple[Curve, int, float]:
         """Map a reveal parameter to a loop entity, wrapping by one turn."""
         wrapped_param = param if 0.0 < param <= 1.0 else param % 1.0
         return super()._compute_reveal_entity_info(wrapped_param)
