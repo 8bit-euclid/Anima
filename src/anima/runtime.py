@@ -1,6 +1,6 @@
 """Reusable Blender bootstrap for Anima lesson scripts.
 
-Lesson scripts should call `run_lesson(build_scene, end_frame=...)` from their
+Lesson scripts should call `run_lesson(build_scene, end_time=...)` from their
 `if __name__ == "__main__":` block instead of re-implementing scene setup.
 """
 
@@ -30,7 +30,7 @@ _INITIALIZED_KEY = "anima_lesson_initialized"
 def run_lesson(
     build_scene: Callable[[str, str], None],
     start_time: str = "00:00",
-    end_time: str | None = None,
+    end_time: str = "00:10",
     frame_rate: int | None = None,
     use_default_lighting: bool = True,
     render_settings: RenderSettings | None = None,
@@ -39,9 +39,9 @@ def run_lesson(
     """Bootstrap Blender, build a lesson's scene, then start playback (or render it, if requested).
 
     Args:
-        build_scene (Callable[[int], None]): Callable that populates the scene and returns the end frame.
+        build_scene: Callable that populates the scene for the specified start and end times.
         start_time (str): The time at which the lesson's animation starts.
-        end_time (str): The time at which the lesson's animation ends.
+        end_time (str): The time at which the lesson's animation ends. Defaults to "00:10".
         frame_rate: Render frame rate. Defaults to the active scene profile.
         use_default_lighting (bool): Add a default sun light.
         render_settings (RenderSettings, optional): Render engine, samples and resolution to apply.

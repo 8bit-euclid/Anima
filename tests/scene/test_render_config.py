@@ -95,3 +95,20 @@ def test_render_request_without_settings_configures_requested_device(monkeypatch
     settings = configure.call_args.args[0]
     assert settings.device == device
     render.assert_called_once_with(request, settings)
+
+
+def test_run_lesson_defaults_end_time_to_ten_seconds(monkeypatch):
+    import anima.runtime as runtime
+
+    monkeypatch.setattr(runtime, "bpy", SimpleNamespace(app=SimpleNamespace(background=True, driver_namespace={})))
+    monkeypatch.setattr(runtime, "clear_scene", lambda: None)
+    monkeypatch.setattr(runtime, "hide_relationship_lines", lambda: None)
+    monkeypatch.setattr(runtime, "deselect_all", lambda: None)
+    monkeypatch.setattr(runtime, "Scheduler", MagicMock())
+    monkeypatch.setattr(runtime, "ebpy", MagicMock())
+    monkeypatch.setattr(runtime, "to_frame", lambda time: 1 if time == "00:00" else 241)
+    build_scene = MagicMock()
+
+    runtime.run_lesson(build_scene, frame_rate=24, use_default_lighting=False)
+
+    build_scene.assert_called_once_with("00:00", "00:10")
