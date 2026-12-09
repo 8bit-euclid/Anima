@@ -61,6 +61,7 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 - Annotate function parameters and return values when their contracts can be verified; keep existing annotations accurate when changing behavior.
 - Use Python 3.13 syntax (the project requires `>=3.13,<3.14`): built-in generics such as `list[int]` and `X | None` for nullable values.
 - Reflect accepted inputs and actual return values; avoid guessing, unnecessary `Any`, casts, or suppressions.
+- Prefer precise `pyright: ignore[report...]` directives only when a diagnostic is a false positive or cannot be resolved safely; do not use blanket `type: ignore` comments. Keep `Any` for genuinely dynamic contracts or external API boundaries, not to bypass type checking.
 - Pyright runs in strict mode on the source files listed in `pyproject.toml`; run `make type-check`. Its scope does
   not yet cover the whole codebase, so inspect relevant callers when changing annotations elsewhere.
 
