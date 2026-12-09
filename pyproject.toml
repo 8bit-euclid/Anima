@@ -97,6 +97,7 @@ select = [
     "I",      # isort
     "B",      # bugbear
     "UP",     # pyupgrade
+    "PGH003", # Require specific codes for type: ignore comments
 ]
 extend-select = [
     "D101",
