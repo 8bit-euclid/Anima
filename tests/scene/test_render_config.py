@@ -132,3 +132,44 @@ def test_run_lesson_defaults_end_time_to_ten_seconds(monkeypatch):
     runtime.run_lesson(build_scene, frame_rate=24, use_default_lighting=False)
 
     build_scene.assert_called_once_with("00:00", "00:10")
+
+
+def test_headless_lesson_renders_cpu_still_in_isolated_process(tmp_path):
+    code = """
+import sys
+from pathlib import Path
+
+import bpy
+
+from anima.runtime import run_lesson
+from anima.utils.render import RenderSettings, ensure_camera
+from anima.utils.render_request import RenderRequest
+
+assert bpy.app.background
+output = Path(sys.argv[1])
+request = RenderRequest(video_path=output, frames_dir=output.parent / "frames", device="CPU", frame=2)
+settings = RenderSettings(device="CPU", samples=1, resolution=(16, 16), denoise=False)
+
+def build_scene(start, end):
+    assert (start, end) == ("00:00", "00:01")
+    ensure_camera()
+    bpy.ops.mesh.primitive_cube_add()
+    bpy.context.active_object.name = "LessonCube"
+
+run_lesson(build_scene, end_time="00:01", frame_rate=24, use_default_lighting=False,
+           render_settings=settings, render_request=request)
+scene = bpy.context.scene
+assert scene.render.fps == 24
+assert (scene.frame_start, scene.frame_end) == (1, 75)
+assert scene.frame_current == 1
+assert scene.camera is not None
+assert bpy.data.objects.get("LessonCube") is not None
+assert request.still_path.is_file()
+"""
+    output = tmp_path / "lesson.mp4"
+    subprocess.run([sys.executable, "-c", code, str(output)], check=True, capture_output=True, text=True, timeout=120)
+
+    image = (tmp_path / "lesson_frame2.png").read_bytes()
+    assert image[:8] == b"\x89PNG\r\n\x1a\n"
+    assert int.from_bytes(image[16:20], "big") == 16
+    assert int.from_bytes(image[20:24], "big") == 16
