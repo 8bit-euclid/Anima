@@ -17,8 +17,11 @@ def _git(directory, *args):
     return subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True, text=True).stdout.strip()
 
 
-@pytest.mark.parametrize(("percentage", "expected"), [(83.7624, "83.8%"), (100, "100.0%")])
-def test_coverage_badge_displays_combined_percentage(tmp_path, percentage, expected):
+@pytest.mark.parametrize(
+    ("percentage", "expected", "width"),
+    [(0, "0.0%", 100), (9.96, "10.0%", 108), (83.7624, "83.8%", 108), (100, "100.0%", 114)],
+)
+def test_coverage_badge_displays_combined_percentage(tmp_path, percentage, expected, width):
     report = tmp_path / "coverage.json"
     badge = tmp_path / "coverage.svg"
     report.write_text(json.dumps({"meta": {"branch_coverage": True}, "totals": {"percent_covered": percentage}}))
@@ -28,6 +31,16 @@ def test_coverage_badge_displays_combined_percentage(tmp_path, percentage, expec
     svg = ET.fromstring(badge.read_text())
     assert svg.attrib["aria-label"] == f"coverage: {expected}"
     assert svg.find("{http://www.w3.org/2000/svg}title").text == f"coverage: {expected}"
+    assert int(svg.attrib["width"]) == width
+    assert svg.attrib["height"] == "20"
+    rectangles = svg.findall("{http://www.w3.org/2000/svg}g/{http://www.w3.org/2000/svg}rect")
+    labels = svg.findall("{http://www.w3.org/2000/svg}g/{http://www.w3.org/2000/svg}text")
+    assert [label.text for label in labels] == ["coverage", expected]
+    for rectangle, label in zip(rectangles, labels, strict=True):
+        x = float(rectangle.get("x", "0"))
+        section_width = float(rectangle.attrib["width"])
+        assert section_width - float(label.attrib["textLength"]) == 10
+        assert abs(float(label.attrib["x"]) - (x + section_width / 2)) <= 1
 
 
 @pytest.mark.parametrize(

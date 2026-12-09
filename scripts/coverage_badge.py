@@ -26,16 +26,19 @@ def main() -> None:
 
     value = f"{percentage:.1f}%"
     colour = "#4c1" if percentage >= 80 else "#dfb317" if percentage >= 60 else "#e05d44"
-    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="116" height="20" role="img" aria-label="coverage: {value}">
+    label_width = 61
+    value_width = {4: 39, 5: 47, 6: 53}[len(value)]
+    width = label_width + value_width
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20" role="img" aria-label="coverage: {value}">
   <title>coverage: {value}</title>
-  <clipPath id="rounded"><rect width="116" height="20" rx="3"/></clipPath>
+  <clipPath id="rounded"><rect width="{width}" height="20" rx="3"/></clipPath>
   <g clip-path="url(#rounded)">
-    <rect width="65" height="20" fill="#555"/>
-    <rect x="65" width="51" height="20" fill="{colour}"/>
+    <rect width="{label_width}" height="20" fill="#555"/>
+    <rect x="{label_width}" width="{value_width}" height="20" fill="{colour}"/>
   </g>
-  <g fill="#fff" text-anchor="middle" font-family="Verdana, sans-serif" font-size="11">
-    <text x="32.5" y="14">coverage</text>
-    <text x="90.5" y="14">{value}</text>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana, Geneva, DejaVu Sans, sans-serif" font-size="11">
+    <text x="{label_width / 2}" y="14" textLength="{label_width - 10}">coverage</text>
+    <text x="{label_width + value_width / 2}" y="14" textLength="{value_width - 10}">{value}</text>
   </g>
 </svg>
 """
