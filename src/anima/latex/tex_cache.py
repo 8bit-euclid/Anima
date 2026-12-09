@@ -11,6 +11,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from anima.diagnostics import logger
 
@@ -141,16 +142,23 @@ def read_tex_cache(cache_root: Path, key: str) -> CachedTexOutputs | None:
             raise ValueError("text SVG checksum does not match")
         if not outline or not text:
             raise ValueError("an SVG output is empty")
-        raw_logs = entry["logs"]
-        if not isinstance(raw_logs, list) or any(
-            not isinstance(item, list)
-            or len(item) != 2
-            or item[0] not in {"lualatex", "dvisvgm"}
-            or not isinstance(item[1], str)
-            for item in raw_logs
-        ):
-            raise ValueError("cached TeX tool logs are invalid")
-        logs = tuple((item[0], item[1]) for item in raw_logs)
+        raw_logs: object = entry["logs"]
+        if not isinstance(raw_logs, list):
+            raise ValueError("cached TeX tool logs must be a list")
+        parsed_logs: list[tuple[str, str]] = []
+        for index, raw_item in enumerate(cast(list[object], raw_logs)):
+            if not isinstance(raw_item, list):
+                raise ValueError(f"cached TeX tool log {index} must be a list")
+            pair = cast(list[object], raw_item)
+            if len(pair) != 2:
+                raise ValueError(f"cached TeX tool log {index} must contain a command and output")
+            command, output = pair
+            if not isinstance(command, str) or command not in {"lualatex", "dvisvgm"}:
+                raise ValueError(f"cached TeX tool log {index} has an invalid command")
+            if not isinstance(output, str):
+                raise ValueError(f"cached TeX tool log {index} output must be a string")
+            parsed_logs.append((command, output))
+        logs = tuple(parsed_logs)
     except (KeyError, TypeError, UnicodeDecodeError, ValueError) as error:
         logger.warning("Ignoring corrupt TeX cache entry {}; recompiling: {}", path, error)
         return None

@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, fields
 from functools import cache, lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict, cast
 
 import bpy
 import numpy as np
@@ -24,6 +24,21 @@ from anima.materials.material import RGBA, to_rgba
 
 AlbedoMode = Literal["replace", "multiply", "modulate", "ignore"]
 TextureOption = str | float | bool | tuple[float, float] | None
+
+
+class _TextureBuildOptions(TypedDict):
+    albedo_mode: AlbedoMode
+    albedo_strength: float
+    mottling_strength: float
+    ao_strength: float
+    use_ao: bool
+    use_transmission: bool
+    bump_strength: float
+    bump_distance: float
+    normal_strength: float
+    height_reveal: tuple[float, float] | None
+    ink_coverage: tuple[float, float]
+
 
 _MEAN_SAMPLE_SIZE = 64  # Side length of the downscaled copy used to estimate the albedo mean.
 _HEIGHT_SAMPLE_COUNT = 262_144
@@ -94,7 +109,7 @@ class TextureSet:
         directory = Path(directory).expanduser()
         if not directory.is_dir():
             raise FileNotFoundError(f"Texture directory not found: {directory}")
-        size = (physical_size, physical_size) if isinstance(physical_size, int | float) else tuple(physical_size)
+        size = (physical_size, physical_size) if isinstance(physical_size, int | float) else physical_size
 
         found: dict[str, Path] = {}
         for path in sorted(directory.iterdir()):
@@ -215,19 +230,20 @@ def apply_texture_set(
         if any(link.from_node not in (texture_group, profile_alpha) for link in alpha.links):
             raise ValueError("height_reveal cannot replace an existing custom Alpha link.")
 
-    options_tuple = (
-        ("albedo_mode", albedo_mode),
-        ("albedo_strength", albedo_strength),
-        ("mottling_strength", mottling_strength),
-        ("ao_strength", ao_strength),
-        ("use_ao", use_ao),
-        ("use_transmission", use_transmission),
-        ("bump_strength", bump_strength),
-        ("bump_distance", bump_distance),
-        ("normal_strength", normal_strength),
-        ("height_reveal", height_reveal),
-        ("ink_coverage", ink_coverage),
-    )
+    options: _TextureBuildOptions = {
+        "albedo_mode": albedo_mode,
+        "albedo_strength": albedo_strength,
+        "mottling_strength": mottling_strength,
+        "ao_strength": ao_strength,
+        "use_ao": use_ao,
+        "use_transmission": use_transmission,
+        "bump_strength": bump_strength,
+        "bump_distance": bump_distance,
+        "normal_strength": normal_strength,
+        "height_reveal": height_reveal,
+        "ink_coverage": ink_coverage,
+    }
+    options_tuple = cast(tuple[tuple[str, TextureOption], ...], tuple(options.items()))
     application = _CURRENT_TEXTURE_APPLICATION.get()
     prepared = None
     if application is not None and application.prepared is not None:
@@ -281,7 +297,7 @@ def apply_texture_set(
             _build_texture_group(
                 group,
                 textures,
-                **dict(prepared.options),
+                **options,
             )
             group["anima_texture_signature"] = prepared.signature
             complete = True
@@ -539,12 +555,14 @@ def remove_texture_nodes(mat: bpy.types.Material) -> None:
     has_group_color = (
         group is not None and group.node_tree is not None and group.node_tree.get("anima_uses_native_color")
     )
-    if native is not None or has_group_color:
+    color = None
+    if native is not None:
+        color = native.outputs[0].default_value
+    elif group is not None and has_group_color:
+        color = group.inputs["Native Color"].default_value
+    if color is not None:
         bsdf = nodes.get("Principled BSDF")
         if bsdf is not None:
-            color = (
-                native.outputs[0].default_value if native is not None else group.inputs["Native Color"].default_value
-            )
             bsdf.inputs["Base Color"].default_value = tuple(color)
     for node in [n for n in nodes if n.name.startswith(NODE_PREFIX)]:
         nodes.remove(node)
@@ -585,12 +603,13 @@ def _validate_reveal_options(
     ink_coverage: tuple[float, float],
 ) -> None:
     def valid_pair(value: object) -> bool:
-        return (
-            isinstance(value, tuple)
-            and len(value) == 2
-            and all(
-                isinstance(v, int | float) and not isinstance(v, bool) and np.isfinite(v) and 0 <= v <= 1 for v in value
-            )
+        if not isinstance(value, tuple):
+            return False
+        values = cast(tuple[object, ...], value)
+        if len(values) != 2:
+            return False
+        return all(
+            isinstance(v, int | float) and not isinstance(v, bool) and np.isfinite(v) and 0 <= v <= 1 for v in values
         )
 
     if not valid_pair(ink_coverage):

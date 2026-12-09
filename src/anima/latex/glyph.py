@@ -7,6 +7,7 @@ import svgpathtools as svgtools
 
 from anima.latex.glyph_body import GlyphBody, MeshQuality
 from anima.latex.glyph_border import GlyphBorder
+from anima.primitives.curves import Curve
 from anima.primitives.object import Object
 
 if TYPE_CHECKING:
@@ -120,10 +121,15 @@ def glyph_write_on(glyph: Glyph) -> Effect:
     if border is None:
         raise ValueError("Glyph write-on requires with_border=True.")
 
+    def draw_curve(child: Object) -> Effect:
+        if not isinstance(child, Curve):
+            raise TypeError(f"Expected Curve instance, got {type(child).__name__}.")
+        return Draw(child)
+
     return Phase(
         glyph,
         [
-            (Stagger(border, lag_ratio=0.0, child_effect=Draw), *glyph.BORDER_REVEAL_WINDOW),
+            (Stagger(border, lag_ratio=0.0, child_effect=draw_curve), *glyph.BORDER_REVEAL_WINDOW),
             (Fade(glyph.body), *glyph.BODY_REVEAL_WINDOW),
         ],
     )

@@ -307,14 +307,20 @@ class GlyphGroup(Group):
         """
         return iter(self.glyphs)
 
-    def __getitem__(self, index: int) -> Glyph:
-        """Get a glyph by index.
+    @overload
+    def __getitem__(self, index: int) -> Glyph: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> list[Glyph]: ...
+
+    def __getitem__(self, index: int | slice) -> Glyph | list[Glyph]:
+        """Get a glyph or list of glyphs.
 
         Args:
-            index: Index of the glyph.
+            index: An integer or slice selecting glyphs.
 
         Returns:
-            The Glyph at the given index.
+            The selected glyph or list of glyphs.
         """
         return self.glyphs[index]
 
@@ -408,7 +414,7 @@ def _scale_outline(outline: svgtools.Path, factor: float) -> svgtools.Path:
     Raises:
         ValueError: If the outline contains an unsupported segment type.
     """
-    segments = []
+    segments: list[svgtools.Line | svgtools.CubicBezier] = []
     for segment in outline:
         if isinstance(segment, svgtools.Line):
             segments.append(svgtools.Line(segment.start * factor, segment.end * factor))

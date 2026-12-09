@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from math import isfinite
 from pathlib import Path
+from types import TracebackType
 
 import svgpathtools as svgtools
 from svgpathtools.parser import parse_transform
@@ -52,8 +53,8 @@ class TeXDocumentProcessor:
         """
         assert isinstance(texfile, TeXDocument), "Content must be a TeXFile instance."
         self._content = str(texfile)
-        self._temp_dir: tempfile.TemporaryDirectory = None
-        self._tex_path: Path = None  # Path to the temporary directory for LaTeX files
+        self._temp_dir: tempfile.TemporaryDirectory[str] | None = None
+        self._tex_path: Path | None = None  # Path to the temporary directory for LaTeX files
         self._tex_name = "doc"  # Base name for .tex, .dvi, .svg, etc.
         self._command_logs: list[tuple[str, str]] = []
         self._part_names = tuple(part_names) if part_names is not None else None
@@ -101,15 +102,31 @@ class TeXDocumentProcessor:
             self._temp_dir.cleanup()
             raise
 
-    def __exit__(self, exc_type, exc_value, traceback):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         """Clean up temporary files after processing.
 
         Args:
             exc_type: The exception type raised in the context, if any.
             exc_value: The exception raised in the context, if any.
             traceback: The traceback for the context exception, if any.
+
+        Raises:
+            RuntimeError: If the processor was not entered.
         """
+        if self._temp_dir is None:
+            raise RuntimeError("The TeX document processor has not been entered.")
         self._temp_dir.cleanup()
+
+    def _require_tex_path(self) -> Path:
+        """Return the active temporary directory path."""
+        if self._tex_path is None:
+            raise RuntimeError("The TeX document processor has not been entered.")
+        return self._tex_path
 
     def _convert_tex_to_dvi(self):
         """Compile the LaTeX file to DVI format and prepare for glyph extraction.
@@ -118,7 +135,7 @@ class TeXDocumentProcessor:
             RuntimeError: If the LaTeX compilation fails.
             TeXPartMappingError: If compilation fails while mapping named TeX parts.
         """
-        tex_path = self._tex_path
+        tex_path = self._require_tex_path()
         tex_file = tex_path / f"{self._tex_name}.tex"
 
         # Write LaTeX content
@@ -160,7 +177,7 @@ class TeXDocumentProcessor:
         Raises:
             RuntimeError: If the DVI to SVG conversion fails.
         """
-        tex_path = self._tex_path
+        tex_path = self._require_tex_path()
 
         logger.info("Compiling DVI to SVG...")
         run_proc = partial(
@@ -175,15 +192,15 @@ class TeXDocumentProcessor:
         cmd = "dvisvgm"
         dvi_file = tex_path / f"{self._tex_name}.dvi"
         # Outlining is required for Blender geometry; font output preserves character-to-font mappings.
-        outputs = (
-            (self._get_svg_path(), ["--no-fonts"]),
-            (self._get_svg_path("_text"), []),
+        outputs: tuple[tuple[Path, tuple[str, ...]], ...] = (
+            (self._get_svg_path(), ("--no-fonts",)),
+            (self._get_svg_path("_text"), ()),
         )
         commands = [
             [cmd, *options, "--exact-bbox", "--precision=6", str(dvi_file), "-o", str(svg_file)]
             for svg_file, options in outputs
         ]
-        failures = []
+        failures: list[tuple[Path, subprocess.CalledProcessError]] = []
         with ThreadPoolExecutor(max_workers=2) as executor:
             futures = [executor.submit(run_proc, command) for command in commands]
             for (svg_file, _), future in zip(outputs, futures):
@@ -226,7 +243,7 @@ class TeXDocumentProcessor:
         Returns:
             Path: The path to the SVG file.
         """
-        return self._tex_path / f"{self._tex_name}{suffix}.svg"
+        return self._require_tex_path() / f"{self._tex_name}{suffix}.svg"
 
     def _write_svg_pair(self, svgs: CachedTexOutputs) -> None:
         """Write cached SVG outputs into the processor's temporary directory.
@@ -439,7 +456,8 @@ def _svg_use_reference(element: ET.Element) -> str:
     return href[1:]
 
 
-def _part_preamble(part_count: int) -> str:
+# Used by GlyphGroup; Pyright does not count imports in other modules as usage.
+def _part_preamble(part_count: int) -> str:  # pyright: ignore[reportUnusedFunction]
     """Create shipout markers after shaping, without splitting kerning or ligatures."""
     return r"""
 \newattribute\AnimaSemanticPartAttribute
@@ -715,7 +733,7 @@ def _is_private_use_character(character: str) -> bool:
     return 0xE000 <= codepoint <= 0xF8FF or 0xF0000 <= codepoint <= 0xFFFFD or 0x100000 <= codepoint <= 0x10FFFD
 
 
-def print_logs(command: str, result: subprocess.CompletedProcess | subprocess.CalledProcessError) -> None:
+def print_logs(command: str, result: subprocess.CompletedProcess[str] | subprocess.CalledProcessError) -> None:
     """Print the stdout and stderr result of a subprocess.
 
     Args:

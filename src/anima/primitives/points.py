@@ -1,6 +1,6 @@
 import bpy
 
-from anima.globals.general import *
+from anima.globals.general import VectorLike, add_empty, make_3d_vector
 from anima.primitives.curves import DEFAULT_LINE_WIDTH
 from anima.primitives.object import Object
 
@@ -15,7 +15,12 @@ class Empty(Object):
     properties (e.g. animated driver values).
     """
 
-    def __init__(self, location=(0, 0, 0), parent=None, name="Empty"):
+    def __init__(
+        self,
+        location: VectorLike = (0, 0, 0),
+        parent: Object | None = None,
+        name: str = "Empty",
+    ) -> None:
         obj = add_empty(name)
         super().__init__(bl_object=obj, name=name, parent=parent)
         self.location = make_3d_vector(location)
@@ -26,7 +31,13 @@ class Point(Object):
     A point object that is visible in both the viewport and the render.
     """
 
-    def __init__(self, location=(0, 0, 0), radius=DEFAULT_POINT_RADIUS, parent=None, name="Point"):
+    def __init__(
+        self,
+        location: VectorLike = (0, 0, 0),
+        radius: float = DEFAULT_POINT_RADIUS,
+        parent: Object | None = None,
+        name: str = "Point",
+    ) -> None:
         # Normalize location to 3D (required for Blender's primitive_circle_add)
         location = make_3d_vector(location)
 

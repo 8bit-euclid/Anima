@@ -2,7 +2,7 @@ import math
 from typing import TypeGuard, cast
 
 import bpy
-from mathutils import Color
+from mathutils import Color  # pyright: ignore[reportMissingModuleSource]
 
 RGB8 = tuple[int, int, int]
 RGBA8 = tuple[int, int, int, int]
@@ -159,7 +159,7 @@ def get_or_create_material(name: str) -> bpy.types.Material:
 def set_material_properties(
     mat: bpy.types.Material,
     *,
-    color: RGB | RGBA | RGB8 | RGBA8 | None = None,
+    color: RGB | RGBA | RGB8 | RGBA8 | HEX | None = None,
     roughness: float | None = None,
     metallic: float | None = None,
     specular_ior_level: float | None = None,

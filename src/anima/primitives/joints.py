@@ -1,5 +1,6 @@
 import bisect
 import math
+from collections.abc import Sequence
 from enum import Enum
 from typing import Self
 
@@ -73,7 +74,7 @@ class Joint(Attachment, Curve, Mesh):
             path.set_both_handle_types(i, "Vector")
         path.set_width(width / 5)
         path.hide()
-        self._path = path
+        self._path: BezierSpline = path
 
         # Now that the path is set, initialise the base class.
         super().__init__(connections=[curve_1, curve_2], width=width, bias=bias, name=name)
@@ -84,21 +85,21 @@ class Joint(Attachment, Curve, Mesh):
         assert 0 <= fillet_factor <= 1, "Currently, only a fillet factor in [0, 1] is supported."
         self._fillet_factor = fillet_factor
         self._num_subdiv = num_subdiv
-        self._frame_points = []
-        self._frame_faces = []
-        self._vertex_angles = []
+        self._frame_points: list[Vector] = []
+        self._frame_faces: list[list[int]] = []
+        self._vertex_angles: list[float] = []
         self._offset_distance = 0.0
         self._orientation = 1  # 1 if CW turn, else -1
 
         # Set the joint type
-        self._type = None
+        self._type: Joint.Type | None = None
         if self._num_subdiv == 0:
             self._type = Joint.Type.MITER
         elif self._num_subdiv == 1:
             self._type = Joint.Type.BEVEL
         else:
             self._type = Joint.Type.ROUND
-        self._initialised = False
+        self._initialised: bool = False
 
         self._update_geometry()
 
@@ -119,21 +120,21 @@ class Joint(Attachment, Curve, Mesh):
         self._update_geometry()
         return self
 
-    def point(self, t: float) -> Vector:
-        """Return a point on the joint path at parameter `t`."""
-        return self._path.point(t)
+    def point(self, len_frac: float) -> Vector:
+        """Return a point on the joint path at an arc-length fraction."""
+        return self._path.point(len_frac)
 
-    def tangent(self, t: float, normalise=False) -> Vector:
-        """Return the joint path tangent at `t`, optionally as a unit vector."""
-        return self._path.tangent(t, normalise)
+    def tangent(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Return the joint path tangent at an arc-length fraction, optionally normalised."""
+        return self._path.tangent(len_frac, normalise)
 
-    def normal(self, t: float, normalise=False) -> Vector:
-        """Return the joint path normal at `t`, optionally as a unit vector."""
-        return self._path.normal(t, normalise)
+    def normal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Return the joint path normal at an arc-length fraction, optionally normalised."""
+        return self._path.normal(len_frac, normalise)
 
-    def length(self, u: float = 1.0) -> float:
-        """Return the joint path length up to parameter `u`."""
-        return self._path.length(u)
+    def length(self, len_frac: float = 1.0) -> float:
+        """Return the joint path length up to an arc-length fraction."""
+        return self._path.length(len_frac)
 
     def offset_distance(self) -> float:
         """Return the joint's current offset distance."""
@@ -145,7 +146,7 @@ class Joint(Attachment, Curve, Mesh):
 
     # Private methods -------------------------------------------------------------------------------------- #
 
-    def _update_geometry(self):
+    def _update_geometry(self) -> None:
         p0, c, r, p1, p4, n1, n2, _ = self._compute_frame_info()
 
         # Compute remaining mesh vertices
@@ -236,7 +237,7 @@ class Joint(Attachment, Curve, Mesh):
         # self.update_param_0()
         # self.update_param_1()
 
-    def _compute_frame_info(self):
+    def _compute_frame_info(self) -> tuple[Vector, Vector, float, Vector, Vector, Vector, Vector, Vector]:
         curve_0 = self.connections[0]
         curve_1 = self.connections[1]
 
@@ -274,7 +275,7 @@ class Joint(Attachment, Curve, Mesh):
 
         return p0, c, r, p1, p4, n1, n2, n3
 
-    def _compute_widths(self):
+    def _compute_widths(self) -> tuple[float, float]:
         w = self._width
         b = self._bias
         w0 = 0.5 * (b + 1) * w
@@ -283,7 +284,7 @@ class Joint(Attachment, Curve, Mesh):
             w0, w1 = w1, w0
         return w0, w1
 
-    def _update_path(self, points):
+    def _update_path(self, points: Sequence[Vector]) -> None:
         path = self._path
         pts = path._spline_points()
         pts[0].co = points[0]
@@ -291,7 +292,7 @@ class Joint(Attachment, Curve, Mesh):
         pts[2].co = points[2]
         path._update_length()
 
-    def _set_param(self, param: float, end_idx: int):
+    def _set_param(self, param: float, end_idx: int) -> None:
         super()._set_param(param, end_idx)
 
         # Compute attachment offset and terminate curve accordingly.
@@ -364,7 +365,7 @@ class Joint(Attachment, Curve, Mesh):
         for loop in mesh.loops:
             layer.data[loop.index].uv = (0.0, inner if loop.vertex_index == 0 else 1.0 - inner)
 
-    def _update_attachment(self, end_index: int):
+    def _update_attachment(self, end_idx: int) -> None:
         return  # Joints have no attachments to update
 
 

@@ -6,21 +6,20 @@ from anima.primitives.object import Object
 class TeXObject(Object):
     """Base class for all TeX objects, which can be either a command or a text object."""
 
-    def __init__(self, name: str | None = None, parent: TeXObject | None = None):
+    def __init__(self, name: str = "TeXObject", parent: TeXObject | None = None) -> None:
         super().__init__(name=name, parent=parent)
         self.text: str = ""
         self.rendered: bool = True
-        self.sub_objects: tuple = ()
+        self.sub_objects: tuple[object, ...] = ()
 
-    def add_child(self, object: TeXObject) -> None:
-        """Adds an object (of type TeXObject) as a child and sets current object as its parent.
+    def _validate_child(self, object: Object) -> None:
+        """Require TeX objects to contain only other TeX objects.
 
         Args:
-            object (TeXObject): The child object to add.
+            object: The child object to add.
 
         Raises:
             TypeError: If the object is not a TeXObject instance.
         """
         if not isinstance(object, TeXObject):
             raise TypeError("Can only add TeXObject instances")
-        super().add_child(object)

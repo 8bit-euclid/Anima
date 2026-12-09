@@ -22,7 +22,7 @@ class BlenderSocketClient:
     """
 
     @staticmethod
-    def execute(func: Callable, *args, **kwargs) -> bool:
+    def execute(func: Callable[..., object], *args: object, **kwargs: object) -> bool:
         """Run a callable object in the Blender Python environment.
 
         Args:

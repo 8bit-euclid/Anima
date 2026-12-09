@@ -29,7 +29,7 @@ class BlenderSocketServer:
     """
 
     _instance = None
-    _server_thread = None
+    _server_thread: threading.Thread | None = None
     _is_running = False
 
     def __new__(cls):
@@ -66,7 +66,10 @@ class BlenderSocketServer:
             process_cmds = self._execute_queued_commands
             if bpy.app.timers.is_registered(process_cmds):
                 bpy.app.timers.unregister(process_cmds)
-            self._server_thread.join(timeout=1.0)  # Wait for thread to finish
+            server_thread = self._server_thread
+            if server_thread is None:
+                raise RuntimeError("Socket server thread was not started.")
+            server_thread.join(timeout=1.0)
             self._is_running = False
             logger.info("Socket server stopped")
 
@@ -117,7 +120,7 @@ class BlenderSocketServer:
             except Exception as e:
                 logger.error(f"Unexpected error in socket server: {e}")
 
-    def _handle_connection(self, stub: socket.socket, addr: tuple) -> bool:
+    def _handle_connection(self, stub: socket.socket, addr: tuple[str, int]) -> bool:
         """Handle a single client connection.
 
         Args:
@@ -211,6 +214,9 @@ class BlenderSocketServer:
 
         Args:
             command (bytes): The command to execute, expected as raw bytes.
+
+        Raises:
+            TypeError: If the deserialized command is not callable.
         """
         try:
             if not isinstance(command, bytes):
@@ -219,6 +225,8 @@ class BlenderSocketServer:
 
             # Unpickle and execute the callable
             func = dill.loads(command)
+            if not callable(func):
+                raise TypeError("Socket command must deserialize to a callable.")
             logger.debug(f"Executing callable: {func}")
             result = func()
             logger.debug(f"Callable returned: {result}")

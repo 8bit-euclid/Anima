@@ -5,6 +5,7 @@ import termios
 import threading
 import time
 import tty
+from collections.abc import Callable
 
 import bpy
 
@@ -40,7 +41,7 @@ class BlenderInputMonitor:
             if self._listener_thread.is_alive():
                 logger.warning("Listener thread did not stop gracefully")
 
-    def execute(self, func: callable, *args: tuple, **kwargs: dict) -> bool:
+    def execute(self, func: Callable[..., object], *args: object, **kwargs: object) -> bool:
         """Run a callable object in the Blender Python environment.
 
         Args:
@@ -77,7 +78,7 @@ class BlenderInputMonitor:
                 import runpy
 
                 logger.info("Reloading script: {}", script_path)
-                runpy.run_path(script_path, run_name="__main__")
+                runpy.run_path(str(script_path), run_name="__main__")
                 logger.info("Script reloaded successfully!")
             except ImportError as e:
                 logger.error("Import error during script reload: {}", e)
@@ -148,6 +149,8 @@ class BlenderInputMonitor:
             raise RuntimeError("Only supported on Linux.")
 
         process = self._subproc_manager.subprocess
+        if process is None:
+            raise RuntimeError("Blender subprocess is not running.")
         deadline = time.monotonic() + timeout
         while True:
             try:

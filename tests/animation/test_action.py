@@ -78,7 +78,7 @@ def make_mesh() -> Mesh:
 class TestKeyframedProperty:
     def test_creates_a_keyframed_custom_property(self):
         track = KeyframedProperty((10, 30), (0.2, 0.8), preset=FCurvePreset.LINEAR)
-        assert track.driver[track.PROPERTY_NAME] == pytest.approx(0.2)
+        assert track.driver.get_custom_property(track.PROPERTY_NAME) == pytest.approx(0.2)
         assert track.fcurve.data_path == '["progress"]'
         assert [value for point in track.fcurve.keyframe_points for value in point.co] == pytest.approx(
             [10.0, 0.2, 30.0, 0.8]

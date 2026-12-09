@@ -1,5 +1,6 @@
 import re
 import threading
+from typing import TextIO
 
 from anima.diagnostics import logger
 from anima.utils.subprocess import SubprocessManager
@@ -10,7 +11,7 @@ class BlenderOutputMonitor:
 
     def __init__(self, subproc_manager: SubprocessManager):
         self._monitoring: bool = False
-        self._thread: threading.Thread = None
+        self._thread: threading.Thread | None = None
         self._subproc_manager = subproc_manager
 
     def start(self) -> None:
@@ -36,7 +37,7 @@ class BlenderOutputMonitor:
 
     # Private methods -------------------------------------------------------------------------------------- #
 
-    def _read_stream(self, stream):
+    def _read_stream(self, stream: TextIO) -> None:
         """Read from the stream and output with proper formatting.
 
         Args:

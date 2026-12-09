@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Any, Self
 
 import bpy
 
@@ -42,12 +42,12 @@ class Curve(Object):
 
     def __init__(
         self,
-        bl_object=None,
+        bl_object: bpy.types.Object | None = None,
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         name: str = "Curve",
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         """Initialise the curve object.
 
         Args:
@@ -228,66 +228,66 @@ class Curve(Object):
         self._bias = bias
 
     @abstractmethod
-    def point(self, t: float) -> Vector:
-        """Compute the point on the curve associated with parameter `t`.
+    def point(self, len_frac: float) -> Vector:
+        """Compute the point at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
 
         Returns:
-            The point on the curve associated with parameter `t`.
+            The point on the curve.
         """
         pass
 
     @abstractmethod
-    def tangent(self, t: float, normalise=False) -> Vector:
-        """Compute the tangent of the curve associated with parameter `t`.
+    def tangent(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the tangent at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the tangent.
 
         Returns:
-            The tangent of the curve associated with parameter `t`.
+            The tangent of the curve.
         """
         pass
 
     @abstractmethod
-    def normal(self, t: float, normalise=False) -> Vector:
-        """Compute the normal of the curve associated with parameter `t`.
+    def normal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the normal at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the normal.
 
         Returns:
-            The normal of the curve associated with parameter `t`.
+            The normal of the curve.
         """
         pass
 
-    def binormal(self, t: float, normalise=False) -> Vector:
-        """Compute the binormal of the curve associated with parameter `t`.
+    def binormal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the binormal at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the binormal.
 
         Returns:
-            The binormal of the curve associated with parameter `t`.
+            The binormal of the curve.
         """
-        tang = self.tangent(t, normalise)
-        norm = self.normal(t, normalise)
+        tang = self.tangent(len_frac, normalise)
+        norm = self.normal(len_frac, normalise)
         return tang.cross(norm)
 
     @abstractmethod
-    def length(self, t: float = 1.0) -> float:
-        """Compute the length along the curve up to parameter `t`.
+    def length(self, len_frac: float = 1.0) -> float:
+        """Compute the arc length up to a fraction of the curve's total length.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
 
         Returns:
-            The length along the curve up to parameter `t`.
+            The arc length in local coordinate units.
         """
         pass
 
@@ -415,6 +415,12 @@ class Curve(Object):
 
     # Private methods -------------------------------------------------------------------------------------- #
 
+    def _on_copy_updated(self, objects: dict[bpy.types.Object, bpy.types.Object]) -> None:
+        super()._on_copy_updated(objects)
+        from .curve_containment import retarget_copied_body
+
+        retarget_copied_body(self.object, objects)
+
     @abstractmethod
     def _set_param(self, param: float, end_idx: int):
         """Set the parameter value for the start or end of the curve.
@@ -465,11 +471,11 @@ class Curve(Object):
         if not isinstance(attmnt, Joint):
             self.add_child(attmnt)
             if isinstance(attmnt, Endcap):
-                from .curve_containment import _contain_attachment
+                from .curve_containment import contain_attachment
                 from .curve_profile import apply_endcap_profile
 
                 apply_endcap_profile(self, attmnt)
-                _contain_attachment(self.object, attmnt.object)
+                contain_attachment(self.object, attmnt.object)
         return self
 
     @abstractmethod
@@ -502,7 +508,7 @@ class Curve(Object):
         self._update_attachment_0()
         self._update_attachment_1()
 
-    def _compute_end_offset(self, end_idx: int, is_distance=False):
+    def _compute_end_offset(self, end_idx: int, is_distance: bool = False) -> float:
         """Compute the offset of the attachment at the specified end of the curve.
 
         Args:
@@ -516,7 +522,7 @@ class Curve(Object):
         mult = self._length_inverse if not is_distance else 1
         return mult * attmt.offset_distance() if attmt is not None else 0.0
 
-    def _compute_end_offset_0(self, is_distance=False) -> float:
+    def _compute_end_offset_0(self, is_distance: bool = False) -> float:
         """Compute the offset of the attachment at the start of the curve.
 
         Args:
@@ -527,7 +533,7 @@ class Curve(Object):
         """
         return self._compute_end_offset(0, is_distance)
 
-    def _compute_end_offset_1(self, is_distance=False) -> float:
+    def _compute_end_offset_1(self, is_distance: bool = False) -> float:
         """Compute the offset of the attachment at the end of the curve.
 
         Args:

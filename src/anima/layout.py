@@ -8,7 +8,7 @@ from math import isfinite
 from typing import TYPE_CHECKING, Literal, TypeVar
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector  # pyright: ignore[reportMissingModuleSource]
 
 from anima.scene.state import get_profile
 
@@ -196,9 +196,24 @@ def _aligned_coordinate(bounds: _Bounds, align: _CanonicalAlignment, axis: Liter
     return bounds.top if align == "top" else bounds.bottom if align == "bottom" else (bounds.top + bounds.bottom) / 2
 
 
-def _place_next_to(obj: Object, reference: Object, direction: Direction, gap: float, align: Alignment) -> None:
+def place_next_to(obj: Object, reference: Object, direction: Direction, gap: float, align: Alignment) -> None:
+    """Place an object beside a reference in their shared parent frame.
+
+    Args:
+        obj: Object to move.
+        reference: Object whose bounds determine the placement.
+        direction: Direction from the reference to the object.
+        gap: Distance between bounding boxes, in scene units.
+        align: Origin, centre, or edge alignment on the cross axis.
+
+    Raises:
+        TypeError: If either object is not an Object.
+        ValueError: If the objects, geometry, direction, alignment, or gap are unsupported.
+    """
     from anima.primitives.object import Object
 
+    if not isinstance(obj, Object):
+        raise TypeError("obj must be an Object.")
     if not isinstance(reference, Object):
         raise TypeError("reference must be an Object.")
     direction = _normalize(direction, _DIRECTIONS, "direction")
@@ -350,10 +365,10 @@ class Layout:
         x, y = arrangement.bounds.anchor(anchor)
         arrangement = arrangement.moved(at[0] - x, at[1] - y)
         box = arrangement.bounds
-        if bounds is not None and (
-            box.left < left - 1e-6 or box.bottom < bottom - 1e-6 or box.right > right + 1e-6 or box.top > top + 1e-6
-        ):
-            raise ValueError("The layout exceeds the available bounds.")
+        if bounds is not None:
+            left, bottom, right, top = bounds
+            if box.left < left - 1e-6 or box.bottom < bottom - 1e-6 or box.right > right + 1e-6 or box.top > top + 1e-6:
+                raise ValueError("The layout exceeds the available bounds.")
         for obj, x, y in arrangement.positions:
             obj.set_location(x=x, y=y)
         return self
@@ -432,12 +447,12 @@ def _arrange_grid(
         )
         for column in columns
     ]
-    x_positions = []
+    x_positions: list[float] = []
     x = 0.0
     for left, right in x_offsets:
         x_positions.append(x - left)
         x += right - left + column_gap
-    placed = []
+    placed: list[_Arrangement] = []
     y = 0.0
     for row in rows:
         top = max(item.bounds.top - _aligned_coordinate(item.bounds, align_y, "y") for item in row)

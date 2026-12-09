@@ -880,6 +880,11 @@ class TestGlyphGroup:
         group = GlyphGroup([self.glyph1, self.glyph2], name="TestGroup")
         assert group[0] == self.glyph1
         assert group[1] == self.glyph2
+        assert group[:] == [self.glyph1, self.glyph2]
+        group.set_custom_property("progress", 0.5)
+        assert group.get_custom_property("progress") == 0.5
+        with pytest.raises(TypeError):
+            _ = group["progress"]
 
     def test_add_non_glyph_raises(self):
         """Test that adding non-Glyph raises TypeError."""

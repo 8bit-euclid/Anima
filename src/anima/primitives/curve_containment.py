@@ -1,16 +1,16 @@
 """Constrain planar curve loops to the filled region of a mesh."""
 
 from collections.abc import Iterator
+from typing import cast
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector  # pyright: ignore[reportMissingModuleSource]
 
 from anima.primitives.bezier_spline import BezierSpline
 from anima.primitives.chains import CurveLoop
 from anima.primitives.curves import Curve
 from anima.primitives.endcaps import Endcap
 from anima.primitives.mesh import Mesh
-from anima.primitives.object import Object
 
 _GROUP_TAG = "anima_curve_containment"
 _MODIFIER_NAME = "Anima Curve Containment"
@@ -137,17 +137,27 @@ def _set_containment(
     return modifier
 
 
-def _update_containment(curve: Curve) -> None:
+def update_containment(curve: Curve) -> None:
+    """Update clipping visibility after a curve's width or bias changes.
+
+    Args:
+        curve: The curve whose containment modifier should be updated.
+    """
     modifier = _modifier(curve.object)
     if modifier is not None and _SAFE_BIAS in modifier:
-        enabled = curve.bias != modifier[_SAFE_BIAS] or curve.width <= 0
+        enabled = curve.bias != cast(int, modifier[_SAFE_BIAS]) or curve.width <= 0
         if modifier.show_viewport != enabled:
             modifier.show_viewport = enabled
         if modifier.show_render != enabled:
             modifier.show_render = enabled
 
 
-def _invalidate_containment(curve: Curve) -> None:
+def invalidate_containment(curve: Curve) -> None:
+    """Restore clipping after geometry changes invalidate safe-bias classification.
+
+    Args:
+        curve: The curve whose containment modifier should be invalidated.
+    """
     parts = [curve]
     if isinstance(curve.parent, CurveLoop) and curve in curve.parent.curves:
         curves = curve.parent.curves
@@ -183,7 +193,7 @@ def _boundary_side(
     for triangle in mesh.loop_triangles:
         a, b, c = triangle.vertices
         for start, end, opposite in ((a, b, c), (b, c, a), (c, a, b)):
-            edges.setdefault(tuple(sorted((start, end))), []).append(opposite)
+            edges.setdefault((min(start, end), max(start, end)), []).append(opposite)
     boundary_edges = {edge: faces[0] for edge, faces in edges.items() if len(faces) == 1}
     neighbors: dict[int, list[int]] = {}
     for a, b in boundary_edges:
@@ -191,7 +201,7 @@ def _boundary_side(
         neighbors.setdefault(b, []).append(a)
 
     vertices = mesh.vertices
-    indices = []
+    indices: list[int] = []
     for anchor in anchors:
         matches = [
             i for i in neighbors if abs(vertices[i].co.x - anchor.x) < 1e-6 and abs(vertices[i].co.y - anchor.y) < 1e-6
@@ -219,7 +229,7 @@ def _boundary_side(
         if [index for index in ring if index in anchor_set] != indices:
             continue
         a, b = ring[:2]
-        opposite = boundary_edges[tuple(sorted((a, b)))]
+        opposite = boundary_edges[(min(a, b), max(a, b))]
         side = (vertices[b].co - vertices[a].co).cross(vertices[opposite].co - vertices[a].co).z
         if side == 0:
             return None
@@ -231,7 +241,7 @@ def _boundary_side(
             score = -edge.dot(first_tangent.xy.normalized())
         else:
             end = ring.index(indices[1])
-            distances = []
+            distances: list[float] = []
             for a, b in zip(ring[:end], ring[1 : end + 1]):
                 start_point, end_point = vertices[a].co.xy, vertices[b].co.xy
                 edge = end_point - start_point
@@ -345,10 +355,17 @@ def _safe_segments(boundary: CurveLoop, body: Mesh) -> dict[Curve, int]:
     return {curve: -side * orientations[i] for i, curve in enumerate(curves) if i not in risky}
 
 
-def _contain_attachment(curve: bpy.types.Object, attachment: bpy.types.Object) -> None:
+def contain_attachment(curve: bpy.types.Object, attachment: bpy.types.Object) -> None:
+    """Apply a curve's existing containment to a newly attached endcap.
+
+    Args:
+        curve: The curve to which the endcap is attached.
+        attachment: The newly attached endcap object.
+    """
     if modifier := _modifier(curve):
-        body = modifier[_socket_identifier(modifier.node_group, "Body")]
-        _set_containment(attachment, body, modifier.node_group)
+        group = cast(bpy.types.GeometryNodeTree, modifier.node_group)
+        body = cast(bpy.types.Object, modifier[_socket_identifier(group, "Body")])
+        _set_containment(attachment, body, group)
 
 
 def contain_curve_loop(boundary: CurveLoop, body: Mesh) -> None:
@@ -385,7 +402,7 @@ def contain_curve_loop(boundary: CurveLoop, body: Mesh) -> None:
         modifier = _set_containment(part.object, body.object, group)
         if part in safe:
             modifier[_SAFE_BIAS] = safe[part]
-            _update_containment(part)
+            update_containment(part)
 
 
 def remove_curve_containment(boundary: CurveLoop) -> None:
@@ -395,17 +412,24 @@ def remove_curve_containment(boundary: CurveLoop) -> None:
             part.object.modifiers.remove(modifier)
 
 
-def _retarget_profile(obj: bpy.types.Object) -> None:
+def retarget_containment_profile(obj: bpy.types.Object) -> None:
+    """Point a copied curve's containment modifier at its copied bevel profile.
+
+    Args:
+        obj: The copied curve object whose containment modifier should be retargeted.
+    """
     if modifier := _modifier(obj):
         modifier[_socket_identifier(modifier.node_group, "Profile")] = obj.data.bevel_object
 
 
-def _retarget_copied_bodies(root: Object, objects: dict[bpy.types.Object, bpy.types.Object]) -> None:
-    pending = [root]
-    while pending:
-        part = pending.pop()
-        pending.extend(part.children)
-        if modifier := _modifier(part.object):
-            socket = _socket_identifier(modifier.node_group, "Body")
-            if modifier[socket] in objects:
-                modifier[socket] = objects[modifier[socket]]
+def retarget_copied_body(obj: bpy.types.Object, objects: dict[bpy.types.Object, bpy.types.Object]) -> None:
+    """Retarget a copied containment modifier when its body has also been copied.
+
+    Args:
+        obj: The copied curve object whose containment modifier should be retargeted.
+        objects: A mapping from original objects to their copied counterparts.
+    """
+    if modifier := _modifier(obj):
+        socket = _socket_identifier(modifier.node_group, "Body")
+        if modifier[socket] in objects:
+            modifier[socket] = objects[modifier[socket]]

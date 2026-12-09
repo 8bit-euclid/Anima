@@ -173,6 +173,70 @@ def test_copy_remaps_body_associated_with_general_boundary():
     assert all(_inside_triangle(vertex) for vertex in after)
 
 
+@pytest.mark.parametrize("body_first", [False, True])
+def test_copy_remaps_nested_containment_and_endcaps_in_either_child_order(body_first):
+    path = svgtools.parse_path("M 0,0 L 1,-2.8 L 2,0 Z").reversed()
+    loop = CurveLoop.from_svg_path(path, width=0.2, bias=-1, create_joints=True)
+    loop.curves[0].attachment_1 = RoundEndcap(width=0.2, radius=0.1)
+    body = Triangle([(0, 0), (2, 0), (1, 2.8)])
+    contain_curve_loop(loop, body)
+    nested_loop = Group([loop])
+    children = [body, nested_loop] if body_first else [nested_loop, body]
+    copied = Group(children).copy()
+    copied_body, copied_nested = copied.children if body_first else reversed(copied.children)
+    copied_loop = copied_nested.children[0]
+
+    for part in [*copied_loop.curves, *copied_loop._joints, copied_loop.curves[0].attachment_1]:
+        modifier = part.object.modifiers[0]
+        body_socket = next(item.identifier for item in modifier.node_group.interface.items_tree if item.name == "Body")
+        assert modifier[body_socket] == copied_body.object
+
+
+def test_copy_update_hook_runs_after_later_sibling_is_copied():
+    body = Triangle([(0, 0), (2, 0), (1, 2.8)])
+
+    class ObservedGroup(Group):
+        def __init__(self):
+            super().__init__()
+            self.target_was_copied = False
+
+        def _on_copy_updated(self, objects):
+            super()._on_copy_updated(objects)
+            self.target_was_copied |= body.object in objects
+
+    observer = ObservedGroup()
+    copied_observer = Group([observer, body]).copy().children[0]
+    assert copied_observer.target_was_copied
+
+
+def test_copy_update_hook_sees_the_copied_spline_profile():
+    class ObservedSpline(BezierSpline):
+        def __init__(self):
+            super().__init__([(0, 0), (1, 0)])
+            self.saw_copied_profile = False
+
+        def _on_copy_updated(self, objects):
+            super()._on_copy_updated(objects)
+            self.saw_copied_profile |= self.object.data.bevel_object != curve.object.data.bevel_object
+
+    curve = ObservedSpline()
+    copied = curve.copy()
+    assert copied.saw_copied_profile
+
+
+def test_copy_keeps_containment_body_outside_copied_hierarchy():
+    path = svgtools.parse_path("M 0,0 L 1,-2.8 L 2,0 Z").reversed()
+    loop = CurveLoop.from_svg_path(path, width=0.2, bias=-1)
+    body = Triangle([(0, 0), (2, 0), (1, 2.8)])
+    contain_curve_loop(loop, body)
+
+    copied = loop.copy()
+    for curve in copied.curves:
+        modifier = curve.object.modifiers[0]
+        body_socket = next(item.identifier for item in modifier.node_group.interface.items_tree if item.name == "Body")
+        assert modifier[body_socket] == body.object
+
+
 def test_reflected_body_preserves_border():
     path = svgtools.parse_path("M 0,0 L 1,-2.8 L 2,0 Z").reversed()
     loop = CurveLoop.from_svg_path(path, width=0.2, bias=-1)

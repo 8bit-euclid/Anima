@@ -17,7 +17,7 @@ def receive_data(socket_stub: socket.socket) -> bytes:
     Returns:
         bytes: The received raw data.
     """
-    data = []
+    data: list[bytes] = []
     while True:
         try:
             packet = socket_stub.recv(PACKET_SIZE)

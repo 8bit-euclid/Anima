@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from mathutils import Vector
+from mathutils import Vector  # pyright: ignore[reportMissingModuleSource]
 
 from anima.globals.general import make_3d_vector
 
@@ -36,7 +36,7 @@ class Polygon(Mesh):
         if len(vertices) < 3:
             raise ValueError("A polygon must have at least 3 vertices.")
 
-        mesh_verts = []
+        mesh_verts: list[Vector] = []
         for vertex in vertices:
             if len(vertex) not in (2, 3):
                 raise ValueError("Polygon vertices must have 2 or 3 coordinates.")

@@ -45,7 +45,7 @@ class MeshQuality:
         """Fine boundary resolution for large or close-up glyphs."""
         return cls(max_turning_angle=3.0)
 
-    def evolve(self, **overrides) -> MeshQuality:
+    def evolve(self, **overrides: object) -> MeshQuality:
         """Return a copy of this preset with selected fields overridden.
 
         Example:

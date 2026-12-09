@@ -44,7 +44,7 @@ def sample_profile(
         raise ValueError("Provide a height or opacity profile.")
     if isinstance(samples, bool) or not isinstance(samples, int) or samples < 2:
         raise ValueError("samples must be an integer of at least 2.")
-    values = []
+    values: list[tuple[float, float]] = []
     for i in range(samples):
         u = i / (samples - 1)
         h = float(height(u)) if height is not None else 0.0

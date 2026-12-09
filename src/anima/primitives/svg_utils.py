@@ -4,15 +4,20 @@ This module provides functions to convert svgpathtools segments and paths
 into Anima curve primitives (Segment, BezierCurve, etc.).
 """
 
+from typing import TYPE_CHECKING
+
 import svgpathtools as svgtools
 
 from anima.primitives.bezier_curve import BezierCurve
 from anima.primitives.curves import Curve
 from anima.primitives.lines import Segment
 
+if TYPE_CHECKING:
+    from svgpathtools import Path
+
 
 def svg_segment_to_curve(
-    seg,
+    seg: object,
     reflect_y: bool = True,
     reverse_direction: bool = False,
 ) -> Curve:
@@ -31,6 +36,9 @@ def svg_segment_to_curve(
     Raises:
         ValueError: If the segment type is not supported.
     """
+    if not isinstance(seg, (svgtools.Line, svgtools.CubicBezier)):
+        raise ValueError(f"Unsupported SVG segment type: {type(seg)}")
+
     # Determine start and end points based on direction
     if reverse_direction:
         start = seg.end
@@ -65,7 +73,7 @@ def svg_segment_to_curve(
 
 
 def svg_path_to_curves(
-    path,
+    path: "Path",
     reflect_y: bool = True,
     reverse: bool = True,
 ) -> list[Curve]:
@@ -82,7 +90,7 @@ def svg_path_to_curves(
     Returns:
         A list of Anima Curve objects.
     """
-    curves = []
+    curves: list[Curve] = []
 
     # Determine iteration order
     segments = reversed(path) if reverse else path

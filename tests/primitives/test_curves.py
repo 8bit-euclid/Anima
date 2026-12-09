@@ -475,7 +475,7 @@ class TestBezierSpline:
         assert err < 1e-3
 
         # Test half length (spline param of 2/3)
-        l = self.spline2.length(2 / 3)
+        l = self.spline2.length_at_spline_parameter(2 / 3)
         l_an = 0.5 * self.length2
         err = abs(l - l_an) / l_an
         assert err < 1e-7

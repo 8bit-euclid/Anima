@@ -21,12 +21,8 @@ from tests.visual_tests.test_curves import (
 )
 from tests.visual_tests.test_latex import test_text_to_glyphs
 from tests.visual_tests.test_reveals import test_curves_reveal, test_latex_write_on
-from tests.visual_tests.test_tex_parts import test_semantic_parts
-from tests.visual_tests.test_textures import render_gallery, test_paper_textures
 
-from anima.animation.scheduler import Scheduler
-from anima.animation.timeline import as_timedelta, to_frame
-from anima.materials.material import create_raking_sun
+from anima.animation.timeline import as_timedelta
 from anima.runtime import run_lesson
 from anima.scene.background import DEFAULT_BACKGROUND_TEXTURE_DIR, create_background
 from anima.scene.render_config import get_render_config

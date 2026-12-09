@@ -1,6 +1,6 @@
-from typing import Self
+from typing import Any, Self
 
-from anima.globals.general import Vector
+from anima.globals.general import Vector, VectorLike
 from anima.primitives.bezier_spline import BezierSpline
 from anima.primitives.curves import DEFAULT_LINE_WIDTH
 
@@ -10,14 +10,14 @@ class BezierCurve(BezierSpline):
 
     def __init__(
         self,
-        point_0: Vector | tuple,
-        point_1: Vector | tuple,
-        control_pts: list[Vector | tuple] = None,
+        point_0: Vector | tuple[float, ...],
+        point_1: Vector | tuple[float, ...],
+        control_pts: list[Vector | tuple[float, ...]] | None = None,
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         name: str = "BezierCurve",
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         """Initialize a cubic Bezier curve with two points and optional control points.
 
         Args:
@@ -44,7 +44,7 @@ class BezierCurve(BezierSpline):
             finally:
                 self._update_length()
 
-    def set_handle_0(self, position, relative=True) -> Self:
+    def set_handle_0(self, position: VectorLike, relative: bool = True) -> Self:
         """Set the handle position at point 0.
 
         Args:
@@ -57,7 +57,7 @@ class BezierCurve(BezierSpline):
         self.set_right_handle(0, position, relative)
         return self
 
-    def set_handle_1(self, position, relative=True) -> Self:
+    def set_handle_1(self, position: VectorLike, relative: bool = True) -> Self:
         """Set the handle position at point 1.
 
         Args:
@@ -82,7 +82,7 @@ class BezierCurve(BezierSpline):
         return self._get_handle(side="RIGHT", point_index=0, relative=True)
 
     @handle_0.setter
-    def handle_0(self, position: Vector | tuple):
+    def handle_0(self, position: Vector | tuple[float, ...]):
         """Set the curve's handle 0.
 
         Args:
@@ -100,7 +100,7 @@ class BezierCurve(BezierSpline):
         return self._get_handle(side="LEFT", point_index=1, relative=True)
 
     @handle_1.setter
-    def handle_1(self, position: Vector | tuple):
+    def handle_1(self, position: Vector | tuple[float, ...]):
         """Set the curve's handle 1.
 
         Args:

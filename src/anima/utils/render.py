@@ -6,7 +6,7 @@ import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import bpy
 
@@ -197,7 +197,7 @@ def render_frame(path: str | Path, frame: int, bit_depth: int = 8) -> Path:
     return Path(path)
 
 
-def _prepare_frames_dir(frames_dir: Path, manifest: dict, restart: bool) -> None:
+def _prepare_frames_dir(frames_dir: Path, manifest: dict[str, Any], restart: bool) -> None:
     """Create `frames_dir`, discard stale frames on restart, and guard against resuming a different render.
 
     Raises:

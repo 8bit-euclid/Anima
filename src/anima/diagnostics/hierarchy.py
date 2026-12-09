@@ -15,7 +15,7 @@ _UNWRAPPED_TYPES = {"CAMERA", "LIGHT"}
 def _is_alive(obj: Object) -> bool:
     """Whether the wrapped Blender object still exists (tests and scripts may delete it)."""
     try:
-        return obj.object is not None and obj.object.name in bpy.data.objects
+        return obj.object.name in bpy.data.objects
     except ReferenceError:
         return False
 
@@ -41,7 +41,7 @@ def check_hierarchy(*, allowed_roots: Iterable[Object] = (), ignore_names: Colle
     """
     problems: list[str] = []
     objects = [o for o in Object._registry if _is_alive(o)]
-    wrapped = {o.object.as_pointer() for o in objects if o.object is not None}
+    wrapped = {o.object.as_pointer() for o in objects}
     roots = list(allowed_roots)
 
     for obj in objects:
@@ -62,7 +62,7 @@ def check_hierarchy(*, allowed_roots: Iterable[Object] = (), ignore_names: Colle
     profiles = {
         o.object.data.bevel_object.as_pointer()
         for o in objects
-        if o.object is not None and getattr(o.object.data, "bevel_object", None) is not None
+        if getattr(o.object.data, "bevel_object", None) is not None
     }
     for bl in bpy.data.objects:
         if bl.type in _UNWRAPPED_TYPES or bl.name in ignore_names:

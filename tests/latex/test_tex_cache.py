@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -5,6 +6,7 @@ from threading import Barrier
 import pytest
 
 import anima.latex.tex_doc_processor as processor_module
+from anima.diagnostics import logger
 from anima.latex.tex_cache import (
     CachedTexOutputs,
     clear_tex_cache,
@@ -160,6 +162,32 @@ def test_corrupt_cache_entry_is_rebuilt(tmp_path, monkeypatch):
         TEXT_SVG,
         (("lualatex", "compiler warning\n"), ("dvisvgm", "outline notice\n"), ("dvisvgm", "")),
     )
+
+
+@pytest.mark.parametrize(
+    ("logs", "message"),
+    [
+        ("bad", "cached TeX tool logs must be a list"),
+        ([None], "cached TeX tool log 0 must be a list"),
+        ([["lualatex"]], "cached TeX tool log 0 must contain a command and output"),
+        ([["unexpected", ""]], "cached TeX tool log 0 has an invalid command"),
+        ([["lualatex", None]], "cached TeX tool log 0 output must be a string"),
+    ],
+)
+def test_invalid_cached_logs_report_specific_problem(tmp_path, logs, message):
+    key = tex_cache_key("invalid logs")
+    write_tex_cache(tmp_path, key, OUTLINE_SVG, TEXT_SVG)
+    path = _cached_entries(tmp_path)[0]
+    entry = json.loads(path.read_text())
+    entry["logs"] = logs
+    path.write_text(json.dumps(entry))
+    messages = []
+    sink = logger.add(messages.append, format="{message}", level="WARNING")
+    try:
+        assert read_tex_cache(tmp_path, key) is None
+    finally:
+        logger.remove(sink)
+    assert any(message in str(record) for record in messages)
 
 
 @pytest.mark.parametrize("stage", ["lualatex", "dvisvgm", "extract"])

@@ -120,7 +120,7 @@ def import_shared_module(module_name: str) -> ModuleType:
 
 
 @functools.lru_cache(maxsize=1)
-def get_pyproject_config() -> dict:
+def get_pyproject_config() -> dict[str, Any]:
     """Load, cache, and retrieve the entire pyproject.toml config.
 
     Returns:
@@ -138,7 +138,7 @@ def get_pyproject_config() -> dict:
 
 
 @functools.lru_cache
-def get_pyproject_config_entry(key_path: str, default=None) -> Any:
+def get_pyproject_config_entry(key_path: str, default: Any = None) -> Any:
     """Retrieve a value from pyproject.toml using a dotted key path.
 
     Args:
@@ -149,13 +149,12 @@ def get_pyproject_config_entry(key_path: str, default=None) -> Any:
         The value found at the specified key path, or the default value if not found."""
     keys = key_path.split(".")
     config = get_pyproject_config()
-    value = config
     for key in keys:
-        if isinstance(value, dict) and key in value:
-            value = value[key]
-        else:
+        try:
+            config = config[key]
+        except (KeyError, TypeError):
             return default
-    return value
+    return config
 
 
 def get_blender_config() -> Any:
@@ -168,7 +167,7 @@ def get_blender_config() -> Any:
 
 def validate_project_configuration() -> None:
     """Validate that required project configuration is set in pyproject.toml."""
-    errors = []
+    errors: list[str] = []
     path = get_blender_config().get("install-dir", "")
     if not path:
         errors.append("Blender path is not set in pyproject.toml")

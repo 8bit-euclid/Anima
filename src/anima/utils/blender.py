@@ -1,5 +1,6 @@
 import functools
 from pathlib import Path
+from typing import Any
 
 import bpy
 
@@ -224,7 +225,7 @@ def blender_version(major_minor: bool = False) -> str:
     return version
 
 
-def _get_viewport_override() -> dict | None:
+def _get_viewport_override() -> dict[str, Any] | None:
     """Find the 3D viewport and build a context override for it.
 
     Returns:
@@ -244,7 +245,7 @@ def _get_viewport_override() -> dict | None:
     return None
 
 
-def capture_viewport_state() -> dict | None:
+def capture_viewport_state() -> dict[str, Any] | None:
     """Snapshot the 3D viewport's view so it can be restored after a reload.
 
     Returns:
@@ -262,7 +263,7 @@ def capture_viewport_state() -> dict | None:
     }
 
 
-def restore_viewport_state(state: dict) -> None:
+def restore_viewport_state(state: dict[str, Any]) -> None:
     """Apply a view state captured by `capture_viewport_state`.
 
     Args:

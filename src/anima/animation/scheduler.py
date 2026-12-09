@@ -131,7 +131,7 @@ class Scheduler:
         if any(action.placed for action in actions):
             raise RuntimeError("An action can be placed only once; create a new action instead.")
         start = self._previous_start if with_previous else self._cursor
-        keys = []
+        keys: list[int] = []
         for action in actions:
             action.place(start)
             key = id(action.target) if action.target is not None else id(action)
