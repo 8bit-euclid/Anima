@@ -74,6 +74,36 @@ def test_cycles_render_defaults_to_nvidia_gpu_but_allows_cpu(monkeypatch, device
     assert enable_gpu.call_count == (0 if device == "CPU" else 1)
 
 
+@pytest.mark.parametrize("denoise", [False, True])
+def test_cycles_render_selects_denoiser_only_when_enabled(monkeypatch, denoise):
+    import anima.utils.render as render
+
+    class CpuCycles:
+        selected = None
+
+        @property
+        def denoiser(self):
+            return "OPENIMAGEDENOISE"
+
+        @denoiser.setter
+        def denoiser(self, value):
+            if value != "OPENIMAGEDENOISE":
+                raise TypeError(f"Unsupported denoiser: {value}")
+            self.selected = value
+
+    cycles = CpuCycles()
+    scene = SimpleNamespace(render=SimpleNamespace(), cycles=cycles)
+    monkeypatch.setattr(render, "bpy", SimpleNamespace(context=SimpleNamespace(scene=scene)))
+
+    settings = RenderSettings(device="CPU", denoise=denoise)
+    if denoise:
+        settings.denoiser = "OPENIMAGEDENOISE"
+    render.configure_render(settings)
+
+    assert cycles.use_denoising is denoise
+    assert cycles.selected == ("OPENIMAGEDENOISE" if denoise else None)
+
+
 @pytest.mark.parametrize("device", ["GPU", "CPU"])
 def test_render_request_without_settings_configures_requested_device(monkeypatch, device):
     import anima.runtime as runtime
@@ -167,7 +197,7 @@ assert bpy.data.objects.get("LessonCube") is not None
 assert request.still_path.is_file()
 """
     output = tmp_path / "lesson.mp4"
-    subprocess.run([sys.executable, "-c", code, str(output)], check=True, capture_output=True, text=True, timeout=120)
+    subprocess.run([sys.executable, "-c", code, str(output)], check=True, timeout=120)
 
     image = (tmp_path / "lesson_frame2.png").read_bytes()
     assert image[:8] == b"\x89PNG\r\n\x1a\n"

@@ -29,7 +29,7 @@ class RenderSettings:
         resolution: Output (width, height) in pixels.
         device: Cycles device: "CPU" or "GPU". Ignored by EEVEE.
         denoise: Denoise the Cycles result.
-        denoiser: "OPTIX" (fast, needs an NVIDIA RTX GPU) or "OPENIMAGEDENOISE" (slower, works anywhere).
+        denoiser: Used when denoising is enabled: "OPTIX" (needs an NVIDIA RTX GPU) or "OPENIMAGEDENOISE".
         tile_size: Cycles tile edge in pixels. Tiling only bounds render/denoise buffers, not scene memory.
     """
 
@@ -84,7 +84,8 @@ def configure_render(settings: RenderSettings | None = None) -> RenderSettings:
         scene.cycles.samples = settings.samples
         scene.cycles.use_adaptive_sampling = True
         scene.cycles.use_denoising = settings.denoise
-        scene.cycles.denoiser = settings.denoiser
+        if settings.denoise:
+            scene.cycles.denoiser = settings.denoiser
         scene.cycles.use_auto_tile = True
         scene.cycles.tile_size = settings.tile_size
         scene.render.use_persistent_data = False
