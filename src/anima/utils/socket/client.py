@@ -9,6 +9,7 @@ from anima.diagnostics import logger
 from anima.utils.socket.common import (
     QUEUE_FULL,
     QUEUED,
+    STOPPED,
     TCP_HOST,
     TCP_PORT,
     receive_data,
@@ -114,6 +115,7 @@ class BlenderSocketClient:
                 # Construct the full command
                 logger.debug("Sending server request...")
                 stub.sendall(data)
+                stub.shutdown(socket.SHUT_WR)
                 BlenderSocketClient._handle_response(stub)
                 return True
         except TimeoutError:
@@ -163,7 +165,10 @@ class BlenderSocketClient:
             if res == QUEUED:
                 logger.debug("Server queued command successfully")
                 return True
-            elif res == QUEUE_FULL:
+            if res == STOPPED:
+                logger.debug("Socket server stopped successfully")
+                return True
+            if res == QUEUE_FULL:
                 logger.error("Server command queue is full")
                 return False
             logger.trace(f"Unknown server response: {res}")

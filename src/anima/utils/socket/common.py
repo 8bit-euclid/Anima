@@ -6,6 +6,7 @@ PACKET_SIZE = 4096  # Size (bytes) of each packet to read from the socket
 
 QUEUED = "QUEUED"
 QUEUE_FULL = "QUEUE_FULL"
+STOPPED = "STOPPED"
 
 
 def receive_data(socket_stub: socket.socket) -> bytes:
@@ -24,8 +25,6 @@ def receive_data(socket_stub: socket.socket) -> bytes:
             if not packet:
                 break
             data.append(packet)
-            if len(packet) < PACKET_SIZE:
-                break
         except TimeoutError:
             break
     return b"".join(data)

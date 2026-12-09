@@ -9,6 +9,7 @@ from anima.diagnostics import logger
 from anima.utils.socket.common import (
     QUEUE_FULL,
     QUEUED,
+    STOPPED,
     TCP_HOST,
     TCP_PORT,
     receive_data,
@@ -160,6 +161,7 @@ class BlenderSocketServer:
 
         if data == b"STOP":
             logger.info("Shutting down socket server")
+            stub.sendall(STOPPED.encode())
             return False
         elif self._queue_command(data, stub):
             logger.info("Command queued successfully")
