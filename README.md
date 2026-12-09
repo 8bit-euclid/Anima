@@ -73,6 +73,7 @@ The project includes several make targets for common development tasks. Run `mak
 | `make install-system-deps` | Install required system packages (e.g. wmctrl) |
 | `make run` | Run the project |
 | `make test` | Run all tests |
+| `make test-coverage` | Run tests and report line and branch coverage |
 | `make format` | Format code using Ruff |
 | `make lint` | Lint the project using Ruff |
 | `make clean` | Clean build artifacts and cache files |

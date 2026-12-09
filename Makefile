@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: help all install install-dev install-debug install-release update install-blender-deps check-system-deps install-system-deps run render render-frame encode check-render-deps test test-verbose test-ignored bench format format-check lint type-check lint-fix precommit-install precommit clean clean-all
+.PHONY: help all install install-dev install-debug install-release update install-blender-deps check-system-deps install-system-deps run render render-frame encode check-render-deps test test-coverage test-verbose test-ignored bench format format-check lint type-check lint-fix precommit-install precommit clean clean-all
 
 # Required system (non-Python) binaries, checked before running
 SYSTEM_DEPS := wmctrl
@@ -84,6 +84,10 @@ PYTEST_DETAILED := $(PYTEST_BASE) --capture=no --showlocals --tb=long --full-tra
 test: ## Run all tests
 	@echo "Running tests..."
 	@$(PYTEST_BASE) --disable-warnings
+
+test-coverage: ## Run tests and report line and branch coverage
+	@echo "Running tests with coverage..."
+	@$(PYTEST_BASE) --disable-warnings --cov=anima --cov-branch --cov-report=term-missing
 
 test-verbose: ## Run tests with verbose output
 	@echo "Running tests with verbose output..."
