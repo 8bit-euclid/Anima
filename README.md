@@ -74,10 +74,25 @@ The project includes several make targets for common development tasks. Run `mak
 | `make run` | Run the project |
 | `make test` | Run all tests |
 | `make test-coverage` | Run tests with line and branch coverage (80% minimum) |
+| `make mutation-test SOURCE=... TESTS="..."` | Run focused mutation tests |
 | `make format` | Format code using Ruff |
 | `make lint` | Lint the project using Ruff |
 | `make clean` | Clean build artifacts and cache files |
 | `make all` | Run the complete workflow (clean, format, lint, install, and test) |
+
+### Mutation testing
+
+Run mutation testing explicitly for one source file and its relevant test files, for example:
+
+```bash
+make mutation-test SOURCE=src/anima/animation/stagger.py TESTS="tests/animation/test_stagger.py"
+```
+
+`TESTS` accepts whitespace-separated test-file paths or pytest node IDs. The command runs Mutmut in a temporary
+copy of the source and tests, then prints surviving mutations and their diffs for review. It does not impose a
+mutation-score threshold: survivors can be equivalent changes or expose missing assertions. Tests that rely on
+external resources or repository files beyond the copied source, tests, scripts, and project configuration may
+need a different test setup. Mutation testing is not part of the default test run or CI.
 
 ## Upgrading Blender
 
