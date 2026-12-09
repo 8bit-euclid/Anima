@@ -6,7 +6,7 @@ env:
 
 on:
   push:
-    branches: ["**"] # Run on all branches
+    branches: ["**", "!coverage-badge"]
   pull_request:
   workflow_dispatch:
 
@@ -49,6 +49,8 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    outputs:
+      coverage_badge: ${{ steps.coverage_badge.outputs.svg }}
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -75,3 +77,29 @@ jobs:
       run: make install-debug
     - name: Run tests
       run: make test-coverage
+    - name: Generate coverage badge
+      if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      id: coverage_badge
+      run: |
+        uv run --extra dev coverage json -o "$RUNNER_TEMP/coverage.json"
+        uv run --extra dev python scripts/coverage_badge.py "$RUNNER_TEMP/coverage.json" "$RUNNER_TEMP/coverage.svg"
+        echo "svg=$(base64 -w 0 "$RUNNER_TEMP/coverage.svg")" >> "$GITHUB_OUTPUT"
+
+  coverage-badge:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [format-check, lint, type-check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Publish coverage badge
+        env:
+          BADGE_SVG: ${{ needs.test.outputs.coverage_badge }}
+        run: |
+          printf '%s' "$BADGE_SVG" | base64 --decode > "$RUNNER_TEMP/coverage.svg"
+          bash scripts/publish_coverage_badge.sh "$RUNNER_TEMP/coverage.svg" "$GITHUB_SHA"
