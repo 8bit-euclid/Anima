@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import bpy
-from mathutils import Vector
+from mathutils import Vector  # pyright: ignore[reportMissingModuleSource]
 
 from anima.globals.general import create_mesh, ebpy
 from anima.primitives.object import Object
@@ -39,7 +39,7 @@ class Mesh(Object):
             assert bl_object.type == "MESH", f"Expected a mesh but got a {bl_object.type}"
         super().__init__(bl_object=bl_object, name=name, **kwargs)
 
-        self._hooks = []
+        self._hooks: list[bpy.types.Modifier] = []
 
     def set_mesh(self, verts: _Vertices, faces: _Faces, edges: _Edges | None = None) -> None:
         """Sets the object's mesh based on lists of vertices, faces, and edges.
@@ -104,10 +104,15 @@ class Mesh(Object):
 
         Returns:
             Empty: The created hook object.
+
+        Raises:
+            RuntimeError: If the hook modifier cannot be identified.
         """
         assert self._has_data(), f"The object {self.name} has no mesh set."
         obj = self.object
         hook = ebpy.add_hook(obj)
+        if not isinstance(hook, bpy.types.Modifier):
+            raise RuntimeError("A single Blender object produced multiple hook modifiers.")
 
         # Create empty. Note: Lazy import to prevent cyclic imports.
         from .points import Empty
@@ -126,7 +131,7 @@ class Mesh(Object):
         return empty
 
     @property
-    def vertices(self):
+    def vertices(self) -> bpy.types.bpy_prop_collection:
         """Get the mesh's vertices.
 
         Returns:
@@ -135,7 +140,7 @@ class Mesh(Object):
         return self.object.data.vertices
 
     @property
-    def faces(self):
+    def faces(self) -> bpy.types.bpy_prop_collection:
         """Get the mesh's faces.
 
         Returns:
@@ -144,7 +149,7 @@ class Mesh(Object):
         return self.object.data.polygons
 
     @property
-    def edges(self):
+    def edges(self) -> bpy.types.bpy_prop_collection:
         """Get the mesh's edges.
 
         Returns:

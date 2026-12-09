@@ -2,6 +2,12 @@ ANIMA
 
 # Anima
 
+[![Test Anima](https://github.com/8bit-euclid/Anima/actions/workflows/test_anima.yml/badge.svg?branch=main)](https://github.com/8bit-euclid/Anima/actions/workflows/test_anima.yml)
+[![Coverage](https://raw.githubusercontent.com/8bit-euclid/Anima/coverage-badge/coverage.svg)](https://github.com/8bit-euclid/Anima/actions/workflows/test_anima.yml)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue)](https://www.python.org/downloads/)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE.md)
+[![Latest tag](https://img.shields.io/github/v/tag/8bit-euclid/Anima?sort=semver)](https://github.com/8bit-euclid/Anima/tags)
+
 **Anima** is a Python framework for Blender focused on mathematical visualizations, procedural animations, and educational content. It provides tools for animating curves, rendering LaTeX text, managing scenes, and supporting a streamlined development workflow.
 
 ## Features
@@ -17,7 +23,7 @@ ANIMA
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - [GNU Make](https://www.gnu.org/software/make/) (for building, testing, and running)
 - [Python 3.13](https://www.python.org/downloads/) (matches the Python version bundled with Blender 5.1.2)
-- [Blender](https://www.blender.org/download/) (4.0+ recommended)
+- [Blender](https://www.blender.org/download/) 5.1.2 (matches the pinned `bpy` dependency and bundled Python 3.13)
 - [wmctrl](https://linux.die.net/man/1/wmctrl) (Linux only; used to focus the Blender window on hot reload).
 - [Visual Studio Code](https://code.visualstudio.com/) (optional, but recommended for development)
 
@@ -35,11 +41,12 @@ ANIMA
 
    ```toml
    [tool.blender]
-   version = "4.5.3"
+   version = "5.1.2"
    install-dir = "~/Applications/blender/"
    ```
 
-   > **Note:** Your Blender directory must follow the naming convention `blender-{version}-{platform}` (e.g., `blender-4.5.3-linux-x64`)
+   > **Note:** Keep the `bpy` dependency in `[project].dependencies` aligned with this version. Your Blender directory
+   > must follow the naming convention `blender-{version}-{platform}` (e.g., `blender-5.1.2-linux-x64`).
 
 3. **Install the Project**
    ```bash
@@ -54,6 +61,9 @@ After installation, verify the setup by running tests:
 make test
 ```
 
+The coverage badge shows the combined line and branch coverage from the latest successful main-branch CI run.
+It excludes the vendored EasyBPY file and may be cached by GitHub.
+
 ## Make Targets
 
 The project includes several make targets for common development tasks. Run `make help` to see all available targets, or use these essential commands:
@@ -67,20 +77,39 @@ The project includes several make targets for common development tasks. Run `mak
 | `make install-system-deps` | Install required system packages (e.g. wmctrl) |
 | `make run` | Run the project |
 | `make test` | Run all tests |
-| `make format` | Format code using black and isort |
-| `make lint` | Lint the project using pylint and flake8 |
+| `make test-coverage` | Run tests with line and branch coverage (80% minimum) |
+| `make mutation-test SOURCE=... TESTS="..."` | Run focused mutation tests |
+| `make format` | Format code using Ruff |
+| `make lint` | Lint the project using Ruff |
 | `make clean` | Clean build artifacts and cache files |
 | `make all` | Run the complete workflow (clean, format, lint, install, and test) |
+
+### Mutation testing
+
+Run mutation testing explicitly for one source file and its relevant test files, for example:
+
+```bash
+make mutation-test SOURCE=src/anima/animation/stagger.py TESTS="tests/animation/test_stagger.py"
+```
+
+`TESTS` accepts whitespace-separated test-file paths or pytest node IDs. The command runs Mutmut in a temporary
+copy of the source and tests, then prints surviving mutations and their diffs for review. It does not impose a
+mutation-score threshold: survivors can be equivalent changes or expose missing assertions. Tests that rely on
+external resources or repository files beyond the copied source, tests, scripts, and project configuration may
+need a different test setup. Mutation testing is not part of the default test run or CI.
 
 ## Upgrading Blender
 
 To upgrade to a new Blender version:
 
 1. Install the new Blender version following the naming convention
-2. Update `version = "4.6.0"` in `pyproject.toml`
-3. Run `make install`
+2. Update `tool.blender.version` and the matching `bpy` dependency in `pyproject.toml`; check the Python requirement
+   and bundled NumPy version as well
+3. Run `make install` to update the project environment and `make install-blender-deps` to install dependencies into
+   Blender's Python environment
 
-The system automatically updates the `bpy` dependency and paths to match.
+The Blender installation path is derived from `tool.blender.install-dir` and `tool.blender.version`; the `bpy`
+dependency is pinned separately and must be kept in sync manually.
 
 ## Development Workflows
 

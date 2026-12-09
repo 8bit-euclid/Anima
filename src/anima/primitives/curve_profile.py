@@ -31,7 +31,8 @@ def _parts(curve: Curve) -> Iterator[tuple[Curve | Endcap, Curve]]:
             yield child, curve
 
 
-def _disable_curve_shadows(curve: Curve) -> None:
+# Shared by the bleed and emboss implementations.
+def _disable_curve_shadows(curve: Curve) -> None:  # pyright: ignore[reportUnusedFunction]
     """Disable cast shadows on curve parts and endcaps in the hierarchy."""
     pending: list[Object] = [curve]
     while pending:

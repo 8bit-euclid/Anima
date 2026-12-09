@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from datetime import timedelta
 from enum import Enum
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import bpy
 
 from anima.animation.effects import Effect
 from anima.animation.timeline import TimeInput, as_timedelta, from_frame, range_to_frames
 from anima.primitives.points import Empty
+
+if TYPE_CHECKING:
+    from anima.primitives.object import Object
 
 __all__ = ["Action", "Enter", "Exit", "FCurvePreset", "KeyframedProperty"]
 
@@ -112,14 +115,14 @@ class KeyframedProperty:
         if not isinstance(preset, FCurvePreset):
             raise TypeError(f"Unsupported F-curve preset: {preset!r}.")
 
-        self.value_range = (float(value_range[0]), float(value_range[1]))
-        self.driver = Empty(name=name)
-        self.driver[self.PROPERTY_NAME] = self.value_range[0]
+        self.value_range: tuple[float, float] = (float(value_range[0]), float(value_range[1]))
+        self.driver: Empty = Empty(name=name)
+        self.driver.set_custom_property(self.PROPERTY_NAME, self.value_range[0])
         self.driver.add_keyframe(self.PROPERTY_NAME, frame=int(start), is_custom=True)
-        self.driver[self.PROPERTY_NAME] = self.value_range[1]
+        self.driver.set_custom_property(self.PROPERTY_NAME, self.value_range[1])
         self.driver.add_keyframe(self.PROPERTY_NAME, frame=int(stop), is_custom=True)
 
-        self.fcurve = self._find_fcurve()
+        self.fcurve: bpy.types.FCurve = self._find_fcurve()
         self.preset = preset
         self._apply_preset()
         self._evaluate_current_frame()
@@ -186,7 +189,7 @@ class KeyframedProperty:
             raise TypeError("Keyframe frame must be an integer.")
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise TypeError("Keyframe value must be numeric.")
-        self.driver[self.PROPERTY_NAME] = float(value)
+        self.driver.set_custom_property(self.PROPERTY_NAME, float(value))
         self.driver.add_keyframe(self.PROPERTY_NAME, frame=frame, is_custom=True)
         self.fcurve.update()
         point = min(self.fcurve.keyframe_points, key=lambda keyframe: abs(keyframe.co.x - frame))
@@ -203,7 +206,7 @@ class KeyframedProperty:
         """Evaluate the F-curve at the current frame and update the driver's custom property."""
         scene = bpy.context.scene
         frame = scene.frame_current + scene.frame_subframe
-        self.driver[self.PROPERTY_NAME] = self.value_at(frame)
+        self.driver.set_custom_property(self.PROPERTY_NAME, self.value_at(frame))
 
     @property
     def frame_range(self) -> tuple[float, float]:
@@ -284,11 +287,11 @@ class Action:
         """
         if not isinstance(effect, Effect):
             raise TypeError(f"Expected an Effect, got {type(effect).__name__}.")
-        self.duration = as_timedelta(duration)
+        self.duration: timedelta = as_timedelta(duration)
         if self.duration <= timedelta(0):
             raise ValueError("Animation duration must be positive.")
         self.effect = effect
-        self.target = effect.target
+        self.target: Object | None = effect.target
         self._value_range = self._default_value_range if value_range is None else value_range
         self._name = self._default_name if name is None else name
         self._preset = preset
@@ -370,7 +373,7 @@ class Action:
         """
         if frame is None:
             scene = bpy.context.scene
-            frame = scene.frame_current + scene.frame_subframe
+            frame = float(scene.frame_current + scene.frame_subframe)
         elapsed_frame = min(max(frame, self.start_frame), self.stop_frame)
         elapsed = from_frame(elapsed_frame) - from_frame(self.start_frame)
         self.effect.apply(self.track.value_at(frame), elapsed)

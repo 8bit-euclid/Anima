@@ -1,22 +1,28 @@
 import bisect
 import math
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from anima.globals.general import Vector, are_vectors_close, clip, reciprocal
 
 from .curves import DEFAULT_LINE_WIDTH, Curve
 from .joints import Joint, RoundJoint
 
+if TYPE_CHECKING:
+    from svgpathtools import Path
+
 
 class CurveChain(Curve):
+    """A sequence of connected curves treated as one curve object."""
+
     def __init__(
         self,
-        curves: list[type[Curve]],
+        curves: list[Curve],
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         create_joints: bool = True,
         name: str = "CurveChain",
     ):
-        """Initialise a CurveChain with a list of curves.
+        """Initialise a curve chain with a list of curves.
 
         Args:
             curves: A list of curves to be chained together.
@@ -28,13 +34,13 @@ class CurveChain(Curve):
         """
         for c in curves:
             assert not isinstance(c, Joint), "The curves in a curve chain cannot be joints."
-        self._curves: list[type[Curve]] = curves
-        self._joints: list[type[Joint]] = []
+        self._curves: list[Curve] = curves
+        self._joints: list[Joint] = []
         self._source_curve_cumu_lengths: list[float] = []
         self._reveal_entity_cumu_lengths: list[float] = []
         self._reveal_entity_lengths: list[float] = []
-        self._curve_0_idx: int = None
-        self._curve_1_idx: int = None
+        self._curve_0_idx: int | None = None
+        self._curve_1_idx: int | None = None
 
         # Validate curve connectivity and optionally create joints.
         for curve_1, curve_2 in zip(curves, curves[1:]):
@@ -59,7 +65,7 @@ class CurveChain(Curve):
         self.set_width(width)
         self.set_bias(bias)
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> None:
         """Set the width of the curve chain.
 
         Args:
@@ -71,7 +77,7 @@ class CurveChain(Curve):
         self._update_length()
         self._refresh_param_state()
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> None:
         """Set the bias of the curve chain.
 
         Args:
@@ -83,72 +89,72 @@ class CurveChain(Curve):
         self._update_length()
         self._refresh_param_state()
 
-    def point(self, t: float) -> Vector:
-        """Compute the point at canonical arc-length fraction t along the curve chain.
+    def point(self, len_frac: float) -> Vector:
+        """Compute the point at a canonical arc-length fraction along the curve chain.
 
         Args:
-            t: The canonical arc-length fraction in [0, 1].
+            len_frac: The canonical arc-length fraction in [0, 1].
 
         Returns:
-            The point on the curve chain associated to the paramater t.
+            The point on the curve chain.
         """
-        crv, _, t = self._compute_source_curve_info(t)
-        return crv.point(t)
+        crv, _, local_fraction = self._compute_source_curve_info(len_frac)
+        return crv.point(local_fraction)
 
-    def tangent(self, t: float, normalise=False) -> Vector:
-        """Compute the tangent at canonical arc-length fraction t.
+    def tangent(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the tangent at a canonical arc-length fraction.
 
         Args:
-            t: The canonical arc-length fraction in [0, 1].
+            len_frac: The canonical arc-length fraction in [0, 1].
             normalise: Whether to normalise the tangent.
 
         Returns:
-            The tangent of the curve chain associated to the paramater t.
+            The tangent of the curve chain.
         """
-        crv, _, t = self._compute_source_curve_info(t)
-        return crv.tangent(t, normalise)
+        crv, _, local_fraction = self._compute_source_curve_info(len_frac)
+        return crv.tangent(local_fraction, normalise)
 
-    def normal(self, t: float, normalise=False) -> Vector:
-        """Compute the normal at canonical arc-length fraction t.
+    def normal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the normal at a canonical arc-length fraction.
 
         Args:
-            t: The canonical arc-length fraction in [0, 1].
+            len_frac: The canonical arc-length fraction in [0, 1].
             normalise: Whether to normalise the normal.
 
         Returns:
-            The normal of the curve chain associated to the paramater t.
+            The normal of the curve chain.
         """
-        crv, _, t = self._compute_source_curve_info(t)
-        return crv.normal(t, normalise)
+        crv, _, local_fraction = self._compute_source_curve_info(len_frac)
+        return crv.normal(local_fraction, normalise)
 
-    def length(self, t: float = 1.0) -> float:
-        """Compute canonical curve length up to fraction t, independent of joints and profile bias.
+    def length(self, len_frac: float = 1.0) -> float:
+        """Compute canonical curve length up to a fraction, independent of joints and profile bias.
 
         Args:
-            t: The canonical length fraction. Defaults to 1.0 (full length).
+            len_frac: The canonical length fraction in [0, 1].
 
         Returns:
-            The length of the curve chain up to the paramater t.
+            The length of the curve chain.
         """
-        assert 0.0 <= t <= 1.0, f"Parameter must be in range [0, 1]. Got: {t:.3f}"
-        return t * self._length
+        assert 0.0 <= len_frac <= 1.0, f"Length fraction must be in range [0, 1]. Got: {len_frac:.3f}"
+        return len_frac * self._length
 
     @property
-    def curves(self) -> list[type[Curve]]:
+    def curves(self) -> list[Curve]:
         """Get the list of curves in the curve chain (excluding joints).
 
         Returns:
-            list[type[Curve]]: A list of curves in the curve chain.
+            A list of curves in the curve chain.
         """
         return self._curves
 
     # Private methods -------------------------------------------------------------------------------------- #
     @property
-    def _all_entities(self) -> list[type[Curve]]:
+    def _all_entities(self) -> list[Curve]:
         """Get the list of all entities in the curve chain (curves and joints).
 
         Returns:
-            list[type[Curve]]: A list of all entities in the curve chain (curves and joints).
+            A list of all entities in the curve chain (curves and joints).
         """
         curves = self._curves
         joints = self._joints
@@ -156,7 +162,7 @@ class CurveChain(Curve):
             return curves
         return [crv for pair in zip(curves, joints) for crv in pair] + curves[-1:]
 
-    def _set_param(self, param: float, end_idx: int):
+    def _set_param(self, param: float, end_idx: int) -> None:
         """Set the parameter value for the start or end of the curve chain.
 
         Args:
@@ -234,16 +240,16 @@ class CurveChain(Curve):
         self._set_param(params[0], 0)
         self._set_param(params[1], 1)
 
-    def _update_attachment(self, end_index: int):
+    def _update_attachment(self, end_idx: int) -> None:
         """Update the attachment at the specified end of the curve chain.
 
         Args:
-            end_index: The index of the end of the curve chain.
+            end_idx: The index of the end of the curve chain.
         """
         # TODO: Implement attachment update for curve chains.
-        super()._update_attachment(end_index)
+        super()._update_attachment(end_idx)
 
-    def _compute_source_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_source_curve_info(self, param: float) -> tuple[Curve, int, float]:
         """Map canonical chain distance to a source curve and its local parameter.
 
         Args:
@@ -257,20 +263,20 @@ class CurveChain(Curve):
 
         arc_len = param * self._length
         idx = bisect.bisect_left(cumu_lens, arc_len) - 1
-        idx = clip(idx, 0, sz - 1)
+        idx = cast(int, clip(idx, 0, sz - 1))
         crv = self._curves[idx]
         local_len = arc_len - cumu_lens[idx]
         crv_param = clip(local_len * crv._length_inverse, 0, 1)
         return crv, idx, crv_param
 
-    def _compute_reveal_entity_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_reveal_entity_info(self, param: float) -> tuple[Curve, int, float]:
         """Map canonical chain distance to a reveal entity and its local parameter."""
         cumu_lens = self._reveal_entity_cumu_lengths
         sz = len(cumu_lens)
 
         arc_len = param * self._length
         idx = bisect.bisect_left(cumu_lens, arc_len) - 1
-        idx = clip(idx, 0, sz - 1)
+        idx = cast(int, clip(idx, 0, sz - 1))
         crv = self._all_entities[idx]
         local_len = arc_len - cumu_lens[idx]
         entity_len = self._reveal_entity_lengths[idx]
@@ -287,7 +293,7 @@ class CurveChain(Curve):
             crv_param = clip(source_len * crv._length_inverse, 0, 1)
         return crv, idx, crv_param
 
-    def _update_length(self):
+    def _update_length(self) -> None:
         """Update canonical chain length allocations after a width or bias change."""
 
         # Allocate each joint the source-curve distance removed at its two connections.
@@ -331,11 +337,11 @@ class CurveChain(Curve):
     @classmethod
     def from_svg_path(
         cls,
-        path,
+        path: "Path",
         create_joints: bool = False,
         name: str = "CurveChain",
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> Self:
         """Create a CurveChain from an SVG path.
 
         Args:
@@ -364,13 +370,13 @@ class CurveLoop(CurveChain):
 
     def __init__(
         self,
-        curves: list[type[Curve]],
+        curves: list[Curve],
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         create_joints: bool = False,
         name: str = "CurveLoop",
     ):
-        """Initialise a CurveLoop with a list of curves forming a closed loop.
+        """Initialise a curve loop with a list of curves forming a closed loop.
 
         Args:
             curves: A list of curves to be chained together in a closed loop.
@@ -410,11 +416,11 @@ class CurveLoop(CurveChain):
             self._update_length()
         self._apply_loop_params()
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> None:
         """Set loop width and restore joint visibility for the current parameter interval."""
         super().set_width(width)
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> None:
         """Set loop bias and restore joint visibility for the current parameter interval."""
         super().set_bias(bias)
 
@@ -422,26 +428,26 @@ class CurveLoop(CurveChain):
         self._apply_loop_params(force=True)
 
     @property
-    def _all_entities(self) -> list[type[Curve]]:
+    def _all_entities(self) -> list[Curve]:
         """Return loop curves interleaved with their joints, including the closing joint."""
-        entities = []
+        entities: list[Curve] = []
         for i, curve in enumerate(self._curves):
             entities.append(curve)
             if i < len(self._joints):
                 entities.append(self._joints[i])
         return entities
 
-    def _compute_source_curve_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_source_curve_info(self, param: float) -> tuple[Curve, int, float]:
         """Map any parameter to a location on the closed loop, wrapping by one turn."""
         wrapped_param = param if 0.0 < param <= 1.0 else param % 1.0
         return super()._compute_source_curve_info(wrapped_param)
 
-    def _compute_reveal_entity_info(self, param: float) -> tuple[type[Curve], int, float]:
+    def _compute_reveal_entity_info(self, param: float) -> tuple[Curve, int, float]:
         """Map a reveal parameter to a loop entity, wrapping by one turn."""
         wrapped_param = param if 0.0 < param <= 1.0 else param % 1.0
         return super()._compute_reveal_entity_info(wrapped_param)
 
-    def _set_param(self, param: float, end_idx: int):
+    def _set_param(self, param: float, end_idx: int) -> None:
         """Set an unwrapped endpoint and update the loop's visible curve segment."""
         Curve._set_param(self, param, end_idx)
         _, idx, _ = self._compute_reveal_entity_info(param)
@@ -474,11 +480,11 @@ class CurveLoop(CurveChain):
             return {i: (0.0, 1.0) for i in range(len(curves))}
 
         start = self._param_0 % 1.0
-        result = {}
+        result: dict[int, tuple[float, float]] = {}
         curve_start = 0.0
         for i, curve in enumerate(curves):
             curve_end = curve_start + curve._length / total_length
-            overlaps = []
+            overlaps: list[tuple[float, float]] = []
             for offset in (-1.0, 0.0):
                 overlap_start = max(curve_start, start + offset)
                 overlap_end = min(curve_end, start + span + offset)
@@ -514,7 +520,7 @@ class CurveLoop(CurveChain):
         if total_length <= 0.0:
             return [False] * len(self._joints)
         start = self._param_0 % 1.0
-        visibility = []
+        visibility: list[bool] = []
         boundary = 0.0
         for i in range(len(self._joints)):
             boundary += curves[i]._length / total_length
@@ -563,11 +569,11 @@ class CurveLoop(CurveChain):
     @classmethod
     def from_svg_path(
         cls,
-        path,
+        path: "Path",
         create_joints: bool = False,
         name: str = "CurveLoop",
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> Self:
         """Create a CurveLoop from an SVG path.
 
         Args:

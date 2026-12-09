@@ -20,15 +20,15 @@ class Profiler:
         """Initialize the Profiler instance and underlying cProfile.Profile object."""
         self._profiler = cProfile.Profile()
 
-    def enable(self):
+    def enable(self) -> None:
         """Start collecting profiling data."""
         self._profiler.enable()
 
-    def disable(self):
+    def disable(self) -> None:
         """Stop collecting profiling data."""
         self._profiler.disable()
 
-    def print_stats(self):
+    def print_stats(self) -> None:
         """Print the collected profiling statistics, sorted by internal time."""
         stream = io.StringIO()
         sortby = SortKey.TIME

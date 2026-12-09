@@ -23,6 +23,12 @@ class Endcap(Attachment):
     pattern as Joint(Attachment, Curve, Mesh).
     """
 
+    def _on_copy_updated(self, objects: dict[bpy.types.Object, bpy.types.Object]) -> None:
+        super()._on_copy_updated(objects)
+        from .curve_containment import retarget_copied_body
+
+        retarget_copied_body(self.object, objects)
+
     def _update_profile_uv(self, width: float, *, is_start: bool, shared_material: bool = False) -> None:
         """Project the curve-width coordinate onto this endcap's local X axis.
 
@@ -48,7 +54,7 @@ class PointEndcap(Endcap, Mesh):
     multiple inheritance pattern for proper composite hierarchy.
     """
 
-    def __init__(self, radius=DEFAULT_POINT_RADIUS, name="PointEndcap"):
+    def __init__(self, radius: float = DEFAULT_POINT_RADIUS, name: str = "PointEndcap"):
         # Create a filled circle mesh (same as Point)
         bpy.ops.mesh.primitive_circle_add(
             radius=radius,
@@ -57,11 +63,14 @@ class PointEndcap(Endcap, Mesh):
             vertices=32,
         )
         bl_obj = bpy.context.object
+        if not isinstance(bl_obj, bpy.types.Object):
+            raise RuntimeError("Blender did not create an object for the point endcap.")
         bl_obj.name = name
 
         super().__init__(bl_object=bl_obj, name=name)
 
-    def offset_distance(self):
+    def offset_distance(self) -> float:
+        """Return the distance this endcap extends beyond the curve endpoint."""
         return 0.0
 
 
@@ -70,13 +79,18 @@ class RoundEndcap(Endcap, Mesh):
 
     def __init__(
         self,
-        width=DEFAULT_LINE_WIDTH,
-        radius=0.5 * DEFAULT_LINE_WIDTH,
-        name="RoundEndcap",
+        width: float = DEFAULT_LINE_WIDTH,
+        radius: float = 0.5 * DEFAULT_LINE_WIDTH,
+        name: str = "RoundEndcap",
     ):
         assert 0 < 2 * radius <= width
 
-        def quarter_circle_pts(center, start_angle, end_angle, segments):
+        def quarter_circle_pts(
+            center: Vector,
+            start_angle: float,
+            end_angle: float,
+            segments: int,
+        ) -> list[tuple[float, float, float]]:
             delta_angle = (end_angle - start_angle) / segments
             return [
                 (
@@ -88,8 +102,8 @@ class RoundEndcap(Endcap, Mesh):
             ]
 
         half_width = 0.5 * width
-        c1 = Vector((half_width - radius, 0, 0))
-        c2 = -c1
+        c1: Vector = Vector((half_width - radius, 0, 0))
+        c2: Vector = -c1
 
         num_segs = 8
         circle_1 = quarter_circle_pts(c1, 0.0, 0.5 * math.pi, num_segs)
@@ -104,7 +118,8 @@ class RoundEndcap(Endcap, Mesh):
         super().__init__(bl_object=bl_obj, name=name)
         self.unhide()
 
-    def offset_distance(self):
+    def offset_distance(self) -> float:
+        """Return the distance this endcap extends beyond the curve endpoint."""
         return 0.0
 
 
@@ -113,18 +128,18 @@ class ArrowEndcap(Endcap, Mesh):
 
     def __init__(
         self,
-        width=DEFAULT_ARROW_WIDTH,
-        height_1=DEFAULT_ARROW_HEIGHT_1,
-        height_2=DEFAULT_ARROW_HEIGHT_2,
-        name="ArrowEndcap",
+        width: float = DEFAULT_ARROW_WIDTH,
+        height_1: float = DEFAULT_ARROW_HEIGHT_1,
+        height_2: float = DEFAULT_ARROW_HEIGHT_2,
+        name: str = "ArrowEndcap",
     ):
         # Store height_1 before super().__init__() for offset_distance().
         self.height_1 = height_1
 
-        v3 = Vector((0, 0, 0))
-        v1 = Vector((0, -height_1, 0))
-        v2 = v1 + Vector((0.5 * width, -height_2, 0))
-        v4 = v2.copy()
+        v3: Vector = Vector((0, 0, 0))
+        v1: Vector = Vector((0, -height_1, 0))
+        v2: Vector = v1 + Vector((0.5 * width, -height_2, 0))
+        v4: Vector = v2.copy()
         v4.x *= -1.0
 
         # Create mesh and bl_object directly (no wrapper Mesh object).
@@ -136,5 +151,6 @@ class ArrowEndcap(Endcap, Mesh):
         super().__init__(bl_object=bl_obj, name=name)
         self.unhide()
 
-    def offset_distance(self):
+    def offset_distance(self) -> float:
+        """Return the distance this endcap extends beyond the curve endpoint."""
         return self.height_1

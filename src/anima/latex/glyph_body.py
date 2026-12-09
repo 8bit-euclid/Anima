@@ -45,7 +45,7 @@ class MeshQuality:
         """Fine boundary resolution for large or close-up glyphs."""
         return cls(max_turning_angle=3.0)
 
-    def evolve(self, **overrides) -> MeshQuality:
+    def evolve(self, **overrides: object) -> MeshQuality:
         """Return a copy of this preset with selected fields overridden.
 
         Example:
@@ -55,6 +55,8 @@ class MeshQuality:
 
 
 class GlyphBody(Mesh):
+    """A triangulated mesh generated from an SVG path outline."""
+
     def __init__(
         self,
         outline: svgtools.Path,
@@ -77,7 +79,7 @@ class GlyphBody(Mesh):
         self._outline = outline
         self._mesh_quality: MeshQuality = mesh_quality or MeshQuality.minimal()
         self._vertices: list[Vector] = []  # 2D vertices
-        self._faces: list[tuple[int, int, int]] = []  # Triangular faces
+        self._faces: list[tuple[int, ...]] = []  # Triangular faces
         self._contour_areas_and_depths: tuple[tuple[float, int], ...] = ()
 
         super().__init__(name=name)
@@ -154,6 +156,9 @@ class GlyphBody(Mesh):
 
         Returns:
             One (N, 2) float array per subpath with at least three distinct vertices.
+
+        Raises:
+            ValueError: If an SVG subpath contains an unsupported segment type.
         """
         max_angle = math.radians(self._mesh_quality.max_turning_angle)
         contours: list[np.ndarray] = []

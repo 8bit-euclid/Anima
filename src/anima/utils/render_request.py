@@ -46,6 +46,9 @@ class RenderRequest:
 
         Returns:
             The request, or None when `ANIMA_RENDER` is unset (rendering not requested).
+
+        Raises:
+            ValueError: If the configured device or PNG bit depth is unsupported, or the frame number is invalid.
         """
         request = os.environ.get("ANIMA_RENDER", "").strip()
         if request.lower() in _OFF:

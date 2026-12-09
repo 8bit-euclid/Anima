@@ -4,6 +4,8 @@ import os
 import sys
 import tomllib
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
 from anima.diagnostics import logger
 
@@ -11,6 +13,7 @@ from anima.diagnostics import logger
 @functools.lru_cache(maxsize=1)
 def get_project_name() -> str:
     """Get the project name from the pyproject.toml file.
+
     Returns:
         str: The project name."""
     return get_pyproject_config_entry("project.name", default="Unknown")
@@ -19,10 +22,13 @@ def get_project_name() -> str:
 @functools.lru_cache(maxsize=1)
 def get_project_root_path(marker: str = ".git") -> Path:
     """Find the root directory of the project by looking for a 'marker' file.
+
     Args:
         marker (str): The name of the file that indicates the project root (default is '.git').
+
     Returns:
         Path: The path to the project root directory.
+
     Raises:
         FileNotFoundError: If the marker file is not found in any parent directories."""
     current = Path(__file__).resolve()
@@ -44,6 +50,7 @@ def get_script_path() -> Path:
 
     Returns:
         Path: The resolved script path.
+
     Raises:
         FileNotFoundError: If the resolved path does not exist.
     """
@@ -74,7 +81,7 @@ def get_course_root() -> Path:
     return get_script_path().parent.parent
 
 
-def import_course_module(module_name: str):
+def import_course_module(module_name: str) -> ModuleType:
     """Import a module from the current lesson's course package.
 
     Adds the course's parent directory to `sys.path` (once) so the course folder
@@ -82,6 +89,7 @@ def import_course_module(module_name: str):
 
     Args:
         module_name (str): Dotted path relative to the course root, e.g. "common.styles".
+
     Returns:
         module: The imported module.
     """
@@ -93,7 +101,7 @@ def import_course_module(module_name: str):
     return importlib.import_module(f"{course_root.name}.{module_name}")
 
 
-def import_shared_module(module_name: str):
+def import_shared_module(module_name: str) -> ModuleType:
     """Import a module from the shared `common/` package at the Courses root.
 
     Adds the Courses root to `sys.path` (once) so the `common/` package is importable, then imports
@@ -101,6 +109,7 @@ def import_shared_module(module_name: str):
 
     Args:
         module_name (str): Dotted path relative to the `common/` package, e.g. "utils.helpers".
+
     Returns:
         module: The imported module.
     """
@@ -111,10 +120,12 @@ def import_shared_module(module_name: str):
 
 
 @functools.lru_cache(maxsize=1)
-def get_pyproject_config() -> dict:
+def get_pyproject_config() -> dict[str, Any]:
     """Load, cache, and retrieve the entire pyproject.toml config.
+
     Returns:
         dict: The parsed configuration from pyproject.toml.
+
     Raises:
         FileNotFoundError: If pyproject.toml does not exist.
         tomllib.TOMLDecodeError: If the file is not a valid TOML."""
@@ -127,34 +138,36 @@ def get_pyproject_config() -> dict:
 
 
 @functools.lru_cache
-def get_pyproject_config_entry(key_path: str, default=None):
+def get_pyproject_config_entry(key_path: str, default: Any = None) -> Any:
     """Retrieve a value from pyproject.toml using a dotted key path.
+
     Args:
         key_path (str): Dotted key path (e.g. 'tool.blender').
         default: Default value to return if the key is not found.
+
     Returns:
         The value found at the specified key path, or the default value if not found."""
     keys = key_path.split(".")
     config = get_pyproject_config()
-    value = config
     for key in keys:
-        if isinstance(value, dict) and key in value:
-            value = value[key]
-        else:
+        try:
+            config = config[key]
+        except (KeyError, TypeError):
             return default
-    return value
+    return config
 
 
-def get_blender_config():
+def get_blender_config() -> Any:
     """Get Blender configuration from pyproject.toml.
+
     Returns:
         dict: The Blender configuration from pyproject.toml."""
     return get_pyproject_config_entry("tool.blender")
 
 
-def validate_project_configuration():
+def validate_project_configuration() -> None:
     """Validate that required project configuration is set in pyproject.toml."""
-    errors = []
+    errors: list[str] = []
     path = get_blender_config().get("install-dir", "")
     if not path:
         errors.append("Blender path is not set in pyproject.toml")
@@ -169,7 +182,7 @@ def validate_project_configuration():
         )
 
 
-def configure_project_reload():
+def configure_project_reload() -> None:
     """Configure the script to auto-reload modules when code changes are detected."""
 
     proj_name = get_project_name()

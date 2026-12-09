@@ -9,6 +9,7 @@ from anima.diagnostics import logger
 from anima.utils.socket.common import (
     QUEUE_FULL,
     QUEUED,
+    STOPPED,
     TCP_HOST,
     TCP_PORT,
     receive_data,
@@ -22,12 +23,16 @@ class BlenderSocketClient:
     """
 
     @staticmethod
-    def execute(func: Callable, *args, **kwargs) -> bool:
+    def execute(func: Callable[..., object], *args: object, **kwargs: object) -> bool:
         """Run a callable object in the Blender Python environment.
+
         Args:
             func (callable): The callable to run
             *args: Positional arguments for the callable
             **kwargs: Keyword arguments for the callable
+
+        Returns:
+            Whether the socket request was sent successfully.
         """
         if not callable(func):
             logger.error("The provided object is not callable")
@@ -48,9 +53,13 @@ class BlenderSocketClient:
     @staticmethod
     def _wait_for_server(max_tries: int = 50, retry_in: float = 0.1):
         """Wait for the server to become ready, with timeout.
+
         Args:
             max_tries (int): Maximum number of attempts to check server readiness.
             retry_in (float): Time interval between attempts, in seconds.
+
+        Returns:
+            Whether the server became ready before the attempts were exhausted.
         """
         m = max_tries
         for i in range(m):
@@ -66,8 +75,10 @@ class BlenderSocketClient:
     @staticmethod
     def _is_server_ready(timeout: float = 0.2) -> bool:
         """Check if the socket server is ready to accept connections.
+
         Args:
             timeout (float): Timeout for the connection attempt, in seconds.
+
         Returns:
             bool: True if the server is ready, False otherwise.
         """
@@ -82,10 +93,13 @@ class BlenderSocketClient:
     @staticmethod
     def _send_request(data: bytes) -> bool:
         """Send a request to the Blender socket server.
+
         Args:
             data (bytes): The data to send, typically serialized Python code or callable.
+
         Returns:
             bool: True if the command was queued successfully, False otherwise.
+
         Raises:
             socket.timeout: If the connection to the server times out.
             ConnectionRefusedError: If the server is not running or refuses the connection.
@@ -101,6 +115,7 @@ class BlenderSocketClient:
                 # Construct the full command
                 logger.debug("Sending server request...")
                 stub.sendall(data)
+                stub.shutdown(socket.SHUT_WR)
                 BlenderSocketClient._handle_response(stub)
                 return True
         except TimeoutError:
@@ -116,10 +131,13 @@ class BlenderSocketClient:
     @staticmethod
     def _receive_response(stub: socket.socket) -> str:
         """Receive and decode a response from the server socket.
+
         Args:
             stub (socket.socket): The socket to receive data from.
+
         Returns:
             str: The decoded response from the server.
+
         Raises:
             Exception: If there is an error receiving or decoding the response.
         """
@@ -135,8 +153,10 @@ class BlenderSocketClient:
     @staticmethod
     def _handle_response(stub: socket.socket) -> bool:
         """Handle response from the Blender socket server after sending a command.
+
         Args:
-            sock (socket.socket): The socket to handle the response from.
+            stub (socket.socket): The socket to handle the response from.
+
         Returns:
             bool: True if the command was queued successfully, False otherwise.
         """
@@ -145,7 +165,10 @@ class BlenderSocketClient:
             if res == QUEUED:
                 logger.debug("Server queued command successfully")
                 return True
-            elif res == QUEUE_FULL:
+            if res == STOPPED:
+                logger.debug("Socket server stopped successfully")
+                return True
+            if res == QUEUE_FULL:
                 logger.error("Server command queue is full")
                 return False
             logger.trace(f"Unknown server response: {res}")

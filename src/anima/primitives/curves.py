@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Self
 
 import bpy
 
@@ -9,6 +10,9 @@ from anima.globals.general import Vector, reciprocal
 
 from .attachments import Attachment
 from .object import Object
+
+if TYPE_CHECKING:
+    from anima.primitives.dashed_curves import DashedCurve
 
 # Line widths
 DEFAULT_LINE_WIDTH = 0.015
@@ -38,13 +42,13 @@ class Curve(Object):
 
     def __init__(
         self,
-        bl_object=None,
+        bl_object: bpy.types.Object | None = None,
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         name: str = "Curve",
-        **kwargs,
-    ):
-        """Initialises the curve object.
+        **kwargs: Any,
+    ) -> None:
+        """Initialise the curve object.
 
         Args:
             bl_object: The blender object to which this curve belongs.
@@ -59,46 +63,58 @@ class Curve(Object):
         self._bias = bias
         self._param_0 = 0.0
         self._param_1 = 1.0
-        self._attachment_0: type[Attachment] = None
-        self._attachment_1: type[Attachment] = None
+        self._attachment_0: Attachment | None = None
+        self._attachment_1: Attachment | None = None
         self._length = 0.0
         self._length_inverse = 0.0
 
         # Store current length (need to manually update every time geometry is changed).
         self._update_length()
 
-    def set_param_0(self, param: float):
+    def set_param_0(self, param: float) -> Self:
         """Set the parameter value for the start of the curve. Forwards to _set_param().
 
         Args:
             param: The parameter value.
+
+        Returns:
+            This curve.
         """
         self._set_param(param, 0)
         return self
 
-    def set_param_1(self, param: float):
+    def set_param_1(self, param: float) -> Self:
         """Set the parameter value for the end of the curve. Forwards to _set_param().
 
         Args:
             param: The parameter value.
+
+        Returns:
+            This curve.
         """
         self._set_param(param, 1)
         return self
 
-    def set_attachment_0(self, attmnt: type[Attachment]):
+    def set_attachment_0(self, attmnt: Attachment) -> Self:
         """Set the attachment for the start of the curve. Forwards to _set_attachment().
 
         Args:
             attmnt: The attachment.
+
+        Returns:
+            This curve.
         """
         self._set_attachment(attmnt, 0)
         return self
 
-    def set_attachment_1(self, attmnt: type[Attachment]):
+    def set_attachment_1(self, attmnt: Attachment) -> Self:
         """Set the attachment for the end of the curve. Forwards to _set_attachment().
 
         Args:
             attmnt: The attachment.
+
+        Returns:
+            This curve.
         """
         self._set_attachment(attmnt, 1)
         return self
@@ -108,13 +124,16 @@ class Curve(Object):
         dash_len: float = DEFAULT_DASH_LENGTH,
         gap_len: float = DEFAULT_GAP_LENGTH,
         offset: float = 0.0,
-    ):
+    ) -> DashedCurve:
         """Instantiates and returns the dashed version of this curve. Note: DashedCurve hides this curve.
 
         Args:
             dash_len: The length of the dashes.
             gap_len: The length of the gaps.
             offset: The offset of the dashes.
+
+        Returns:
+            A dashed curve that hides this curve.
         """
         from anima.primitives.dashed_curves import DashedCurve  # Avoid circular import.
 
@@ -186,9 +205,10 @@ class Curve(Object):
         apply_profile_material(self, image)
 
     @abstractmethod
-    def set_width(self, width: float):
-        """Sets the width of the curve by setting a line segment as its profile, which is then swept along
-        the curve.
+    def set_width(self, width: float) -> Self | None:
+        """Set the swept profile width of the curve.
+
+        A line segment profile is swept along the curve.
 
         Args:
             width: The width of the curve.
@@ -196,10 +216,11 @@ class Curve(Object):
         self._width = width
 
     @abstractmethod
-    def set_bias(self, bias: float):
-        """Sets a bias that offsets the curve from its centreline. A bias of 1 offsets the curve to the right
-        (when looking along the tangent of the curve) by half the width, while a bias of -1 offsets it to the
-        left by half the width.
+    def set_bias(self, bias: float) -> Self | None:
+        """Set the lateral offset of the curve's profile.
+
+        A bias of 1 offsets the curve to the right (looking along the tangent) by half the width; -1 offsets it to
+        the left by half the width.
 
         Args:
             bias: The bias of the curve.
@@ -207,77 +228,77 @@ class Curve(Object):
         self._bias = bias
 
     @abstractmethod
-    def point(self, t: float) -> Vector:
-        """Computes the point on the curve associated to the paramater t.
+    def point(self, len_frac: float) -> Vector:
+        """Compute the point at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
 
         Returns:
-            The point on the curve associated to the paramater t.
+            The point on the curve.
         """
         pass
 
     @abstractmethod
-    def tangent(self, t: float, normalise=False) -> Vector:
-        """Computes the tangent of the curve associated to the paramater t.
+    def tangent(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the tangent at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the tangent.
 
         Returns:
-            The tangent of the curve associated to the paramater t.
+            The tangent of the curve.
         """
         pass
 
     @abstractmethod
-    def normal(self, t: float, normalise=False) -> Vector:
-        """Computes the normal of the curve associated to the paramater t.
+    def normal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the normal at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the normal.
 
         Returns:
-            The normal of the curve associated to the paramater t.
+            The normal of the curve.
         """
         pass
 
-    def binormal(self, t: float, normalise=False) -> Vector:
-        """Computes the binormal of the curve associated to the paramater t.
+    def binormal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Compute the binormal at an arc-length fraction along the curve.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the binormal.
 
         Returns:
-            The binormal of the curve associated to the paramater t.
+            The binormal of the curve.
         """
-        tang = self.tangent(t, normalise)
-        norm = self.normal(t, normalise)
+        tang = self.tangent(len_frac, normalise)
+        norm = self.normal(len_frac, normalise)
         return tang.cross(norm)
 
     @abstractmethod
-    def length(self, t: float = 1.0) -> float:
-        """Computes the length along the curve up to the paramater t.
+    def length(self, len_frac: float = 1.0) -> float:
+        """Compute the arc length up to a fraction of the curve's total length.
 
         Args:
-            t: The parameter value.
+            len_frac: Fraction of total arc length in [0, 1].
 
         Returns:
-            The length along the curve up to the paramater t.
+            The arc length in local coordinate units.
         """
         pass
 
     def curvature(self, t: float) -> float:
-        """Computes the curvature of the curve at the paramater t.
+        """Compute the curvature of the curve at parameter `t`.
 
         Args:
             t: The parameter value.
 
-        Returns:
-            The curvature of the curve at the paramater t.
+        Raises:
+            Exception: Curvature calculation is not implemented for this curve.
         """
         raise Exception(f"Cannot yet compute curvature for curve {self.name}.")
 
@@ -357,7 +378,7 @@ class Curve(Object):
         self.set_param_1(param)
 
     @property
-    def attachment_0(self) -> float:
+    def attachment_0(self) -> Attachment | None:
         """Get the curve's attachment_0.
 
         Returns:
@@ -366,7 +387,7 @@ class Curve(Object):
         return self._attachment_0
 
     @attachment_0.setter
-    def attachment_0(self, attmnt: type[Attachment]):
+    def attachment_0(self, attmnt: Attachment):
         """Set the curve's attachment_0.
 
         Args:
@@ -375,7 +396,7 @@ class Curve(Object):
         self.set_attachment_0(attmnt)
 
     @property
-    def attachment_1(self) -> float:
+    def attachment_1(self) -> Attachment | None:
         """Get the curve's attachment_1.
 
         Returns:
@@ -384,7 +405,7 @@ class Curve(Object):
         return self._attachment_1
 
     @attachment_1.setter
-    def attachment_1(self, attmnt: type[Attachment]):
+    def attachment_1(self, attmnt: Attachment):
         """Set the curve's attachment_1.
 
         Args:
@@ -393,6 +414,12 @@ class Curve(Object):
         self.set_attachment_1(attmnt)
 
     # Private methods -------------------------------------------------------------------------------------- #
+
+    def _on_copy_updated(self, objects: dict[bpy.types.Object, bpy.types.Object]) -> None:
+        super()._on_copy_updated(objects)
+        from .curve_containment import retarget_copied_body
+
+        retarget_copied_body(self.object, objects)
 
     @abstractmethod
     def _set_param(self, param: float, end_idx: int):
@@ -423,12 +450,15 @@ class Curve(Object):
         """Update the parameter value for the end of the curve."""
         self.set_param_1(self._param_1)
 
-    def _set_attachment(self, attmnt: type[Attachment], end_idx: int):
+    def _set_attachment(self, attmnt: Attachment, end_idx: int):
         """Set the attachment for the start or end of the curve.
 
         Args:
             attmnt: The attachment.
             end_idx: The index of the end of the curve.
+
+        Returns:
+            This curve.
         """
         setattr(self, f"_attachment_{end_idx}", attmnt)
         getattr(self, f"_update_param_{end_idx}")()
@@ -441,11 +471,11 @@ class Curve(Object):
         if not isinstance(attmnt, Joint):
             self.add_child(attmnt)
             if isinstance(attmnt, Endcap):
-                from .curve_containment import _contain_attachment
+                from .curve_containment import contain_attachment
                 from .curve_profile import apply_endcap_profile
 
                 apply_endcap_profile(self, attmnt)
-                _contain_attachment(self.object, attmnt.object)
+                contain_attachment(self.object, attmnt.object)
         return self
 
     @abstractmethod
@@ -457,7 +487,7 @@ class Curve(Object):
         """
         pass
 
-    def _attachments(self):
+    def _attachments(self) -> list[Attachment | None]:
         """Get the attachments at both ends of the curve.
 
         Returns:
@@ -478,30 +508,39 @@ class Curve(Object):
         self._update_attachment_0()
         self._update_attachment_1()
 
-    def _compute_end_offset(self, end_idx: int, is_distance=False):
+    def _compute_end_offset(self, end_idx: int, is_distance: bool = False) -> float:
         """Compute the offset of the attachment at the specified end of the curve.
 
         Args:
             end_idx: The index of the end of the curve.
             is_distance: Whether to return the offset as a distance or a parameter.
+
+        Returns:
+            The attachment offset as a distance or parameter, or zero if there is no attachment.
         """
         attmt = getattr(self, f"_attachment_{end_idx}")
         mult = self._length_inverse if not is_distance else 1
         return mult * attmt.offset_distance() if attmt is not None else 0.0
 
-    def _compute_end_offset_0(self, is_distance=False) -> float:
+    def _compute_end_offset_0(self, is_distance: bool = False) -> float:
         """Compute the offset of the attachment at the start of the curve.
 
         Args:
             is_distance: Whether to return the offset as a distance or a parameter.
+
+        Returns:
+            The start attachment offset as a distance or parameter, or zero if there is no attachment.
         """
         return self._compute_end_offset(0, is_distance)
 
-    def _compute_end_offset_1(self, is_distance=False) -> float:
+    def _compute_end_offset_1(self, is_distance: bool = False) -> float:
         """Compute the offset of the attachment at the end of the curve.
 
         Args:
             is_distance: Whether to return the offset as a distance or a parameter.
+
+        Returns:
+            The end attachment offset as a distance or parameter, or zero if there is no attachment.
         """
         return self._compute_end_offset(1, is_distance)
 
@@ -511,6 +550,9 @@ class Curve(Object):
         Args:
             param: The parameter value.
             end_idx: The index of the end of the curve.
+
+        Returns:
+            The parameter adjusted for attachment offsets.
         """
         # Compute end offsets.
         attmt = getattr(self, f"_attachment_{end_idx}")
@@ -530,6 +572,9 @@ class Curve(Object):
 
         Args:
             param: The parameter value.
+
+        Returns:
+            The parameter adjusted for the start attachment.
         """
         return self._compute_offset_param(param, 0)
 
@@ -538,6 +583,9 @@ class Curve(Object):
 
         Args:
             param: The parameter value.
+
+        Returns:
+            The parameter adjusted for the end attachment.
         """
         return self._compute_offset_param(param, 1)
 

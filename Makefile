@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: help all install install-dev install-debug install-release update install-blender-deps check-system-deps install-system-deps run render render-frame encode check-render-deps test test-verbose test-ignored bench format format-check lint lint-fix precommit-install precommit clean clean-all
+.PHONY: help all install install-dev install-debug install-release update install-blender-deps check-system-deps install-system-deps run render render-frame encode check-render-deps test test-coverage mutation-test test-verbose test-ignored bench format format-check lint type-check lint-fix precommit-install precommit clean clean-all
 
 # Required system (non-Python) binaries, checked before running
 SYSTEM_DEPS := wmctrl
@@ -85,6 +85,13 @@ test: ## Run all tests
 	@echo "Running tests..."
 	@$(PYTEST_BASE) --disable-warnings
 
+test-coverage: ## Run tests and report line and branch coverage
+	@echo "Running tests with coverage..."
+	@$(PYTEST_BASE) --disable-warnings --cov=anima --cov-branch --cov-report=term-missing
+
+mutation-test: ## Run mutation tests: SOURCE=src/anima/module.py TESTS="tests/test_module.py"
+	@uv run --extra mutation python scripts/run_mutation_tests.py --source "$(SOURCE)" --tests "$(TESTS)"
+
 test-verbose: ## Run tests with verbose output
 	@echo "Running tests with verbose output..."
 	@$(PYTEST_DETAILED)
@@ -109,6 +116,9 @@ format: ## Format the code using ruff
 lint: ## Lint the project using ruff
 	@echo "Linting the project..."
 	@uv run ruff check .
+
+type-check: ## Type-check the configured source files using Pyright
+	@uv run pyright
 
 lint-fix: ## Lint and auto-fix issues
 	@echo "Linting and auto-fixing..."

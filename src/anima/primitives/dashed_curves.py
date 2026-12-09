@@ -1,6 +1,6 @@
 import math
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 
 from anima.globals.general import Vector, clip
@@ -11,15 +11,17 @@ from .curves import DEFAULT_DASH_LENGTH, DEFAULT_GAP_LENGTH, DEFAULT_LINE_WIDTH,
 
 
 class DashedCurve(Curve):
+    """Render a base curve as a repeated sequence of dashes and gaps."""
+
     @dataclass
     class Dash:
-        curve: type[Curve] = field(default=None)
-        ref_param_0: float = field(default=0.0)
-        ref_param_1: float = field(default=0.0)
+        curve: Curve
+        ref_param_0: float = 0.0
+        ref_param_1: float = 0.0
 
     def __init__(
         self,
-        curve: type[Curve],
+        curve: Curve,
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         dash_len: float = DEFAULT_DASH_LENGTH,
@@ -50,36 +52,43 @@ class DashedCurve(Curve):
         super().unhide()
         self._base_curve.hide()
 
-    def auto_adjust(self):
+    def auto_adjust(self) -> None:
+        """Perform no automatic adjustment."""
         pass
 
-    def set_width(self, width: float):
+    def set_width(self, width: float) -> None:
+        """Set the width of this curve and each generated dash."""
         super().set_width(width)
         for d in self._dashes:
             d.curve.width = width
 
-    def set_bias(self, bias: float):
+    def set_bias(self, bias: float) -> None:
+        """Set the bias of this curve and each generated dash."""
         super().set_bias(bias)
         for d in self._dashes:
             d.curve.bias = bias
 
-    def set_offset(self, offs: float):
+    def set_offset(self, offs: float) -> None:
         """Set the curve's dash offset."""
         self._offset = self._normalised_offset(offs)
         self._update_param_0()
         self._update_param_1()
 
-    def point(self, t: float) -> Vector:
-        return self._base_curve.point(t)
+    def point(self, len_frac: float) -> Vector:
+        """Return the point on the base curve at an arc-length fraction."""
+        return self._base_curve.point(len_frac)
 
-    def tangent(self, t: float, normalise=False) -> Vector:
-        return self._base_curve.tangent(t, normalise)
+    def tangent(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Return the base curve's tangent at an arc-length fraction, optionally normalised."""
+        return self._base_curve.tangent(len_frac, normalise)
 
-    def normal(self, t: float, normalise=False) -> Vector:
-        return self._base_curve.normal(t, normalise)
+    def normal(self, len_frac: float, normalise: bool = False) -> Vector:
+        """Return the base curve's normal at an arc-length fraction, optionally normalised."""
+        return self._base_curve.normal(len_frac, normalise)
 
-    def length(self, t: float = 1.0) -> float:
-        return self._base_curve.length(t)
+    def length(self, len_frac: float = 1.0) -> float:
+        """Return the base curve's length up to an arc-length fraction."""
+        return self._base_curve.length(len_frac)
 
     # Property getters/setters ----------------------------------------------------------------------------- #
 
@@ -116,19 +125,14 @@ class DashedCurve(Curve):
 
         num_dashes = math.ceil(1.0 / stride_dt) + 1
         num_new = max(0, num_dashes - len(self._dashes))
-        if num_new > 0:
-            self._dashes.extend([None] * num_new)
+        for i in range(len(self._dashes), num_dashes):
+            curve = deepcopy(self._base_curve)
+            curve.name = f"{self.name}_dash{i}"
+            self._dashes.append(DashedCurve.Dash(curve=curve))
 
         clip_param = partial(clip, min_val=0, max_val=1)
         dashes = self._dashes
         for i, dash in enumerate(dashes):
-            # Create the curve for the dash, if necessary.
-            if dash is None:
-                dash = DashedCurve.Dash()
-                dashes[i] = dash
-                dash.curve = deepcopy(self._base_curve)
-                dash.curve.name = f"{self.name}_dash{i}"
-
             # Compute and make a dash over the interval (t0, t1).
             t0 = (i - 1) * stride_dt  # Start with hidden dash.
             t1 = t0 + dash_dt
@@ -149,7 +153,7 @@ class DashedCurve(Curve):
 
         # Todo - remove any extra dash curves.
 
-    def _check_dash_len(self, crv: type[Curve]):
+    def _check_dash_len(self, crv: Curve):
         # If joints exist, ensure that the dash length is not smaller than any of them.
         if isinstance(crv, CurveChain):
             for c in crv._all_entities:

@@ -2,8 +2,6 @@ import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from anima.latex.tex_document import TeXDocument
-
 
 class Compiler(ABC):
     """A class that encapsulates the functionality to compile LaTeX documents."""
@@ -12,7 +10,8 @@ class Compiler(ABC):
         self.compiler = compiler_name
 
     @abstractmethod
-    def compile(self, tex_file: str | Path | TeXDocument) -> str:
+    def compile(self, tex_file: str | Path) -> str:
+        """Compile a TeX document and return the generated file path."""
         pass
 
 
@@ -27,15 +26,17 @@ class TeXCompiler(Compiler):
             "pdf",
         ], "Output format must be either 'dvi' or 'pdf'."
 
-    def compile(self, tex_file: str | Path | TeXDocument) -> str:
+    def compile(self, tex_file: str | Path) -> str:
         """Compile a LaTeX file using the specified compiler.
 
         Args:
             tex_file (str): Path to the LaTeX file to compile.
-            output_format (str): Desired output format (e.g., 'dvi', 'pdf').
 
         Returns:
             str: Path to the compiled output file.
+
+        Raises:
+            RuntimeError: If the LaTeX compiler exits with an error.
         """
 
         cmd = [

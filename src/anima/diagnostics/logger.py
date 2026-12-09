@@ -1,7 +1,11 @@
 import os
 import sys
+from typing import TYPE_CHECKING
 
 from loguru import logger
+
+if TYPE_CHECKING:
+    from loguru import Record
 
 # LOG_LEVEL = os.getenv("ANIMA_LOG_LEVEL", "TRACE")
 LOG_LEVEL = os.getenv("ANIMA_LOG_LEVEL", "DEBUG")
@@ -34,8 +38,8 @@ file_line = file_name + ":" + line_number
 format = " ".join([timestamp, level, proc_thread, func_name, file_line, message])
 
 
-def shorten_thread_id(record: dict) -> bool:
-    """Add shortened thread ID to record extras"""
+def shorten_thread_id(record: "Record") -> bool:
+    """Add shortened thread ID to record extras."""
     thread_id = record["thread"].id
     record["extra"]["thread_id_short"] = str(thread_id)[-5:].zfill(5)
     return True
@@ -55,9 +59,11 @@ logger.add(
 
 def format_output(title: str, output: str) -> str:
     """Format the output string with a title and the content.
+
     Args:
         title (str): The title of the output.
         output (str): The content to format.
+
     Returns:
         str: The formatted output string.
     """

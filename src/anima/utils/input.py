@@ -5,6 +5,7 @@ import termios
 import threading
 import time
 import tty
+from collections.abc import Callable
 
 import bpy
 
@@ -15,13 +16,15 @@ from anima.utils.subprocess import SubprocessManager
 
 
 class BlenderInputMonitor:
+    """Monitor terminal input for hotkeys that control the Blender subprocess."""
+
     def __init__(self, subproc_manager: SubprocessManager):
         self._socket = BlenderSocketClient()
         self._listener_thread = None
         self._stop_listener = threading.Event()
         self._subproc_manager = subproc_manager
 
-    def start(self):
+    def start(self) -> None:
         """Start the hotkey listener thread."""
         if not sys.stdin.isatty():
             logger.warning("stdin not a TTY; hotkey listener disabled")
@@ -29,7 +32,7 @@ class BlenderInputMonitor:
         self._listener_thread = threading.Thread(target=self._listen_for_hotkeys, daemon=True)
         self._listener_thread.start()
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the hotkey listener thread."""
         if self._listener_thread and self._listener_thread.is_alive():
             logger.debug("Stopping hotkey listener thread...")
@@ -38,12 +41,16 @@ class BlenderInputMonitor:
             if self._listener_thread.is_alive():
                 logger.warning("Listener thread did not stop gracefully")
 
-    def execute(self, func: callable, *args: tuple, **kwargs: dict):
+    def execute(self, func: Callable[..., object], *args: object, **kwargs: object) -> bool:
         """Run a callable object in the Blender Python environment.
+
         Args:
             func (callable): The function to execute.
             *args (tuple): Positional arguments for the function.
             **kwargs (dict): Keyword arguments for the function.
+
+        Returns:
+            Whether the socket client accepted the execution request.
         """
         return self._socket.execute(func, *args, **kwargs)
 
@@ -71,7 +78,7 @@ class BlenderInputMonitor:
                 import runpy
 
                 logger.info("Reloading script: {}", script_path)
-                runpy.run_path(script_path, run_name="__main__")
+                runpy.run_path(str(script_path), run_name="__main__")
                 logger.info("Script reloaded successfully!")
             except ImportError as e:
                 logger.error("Import error during script reload: {}", e)
@@ -80,7 +87,7 @@ class BlenderInputMonitor:
 
         self._socket.execute(call)
 
-    def quit_blender(self):
+    def quit_blender(self) -> None:
         """Quit Blender gracefully."""
 
         def call():
@@ -129,15 +136,21 @@ class BlenderInputMonitor:
 
     def _blender_to_front(self, retry_in: float = 0.1, timeout: float = 10.0):
         """Bring the Blender window to the front, giving it keyboard focus (Linux only).
+
         Args:
             retry_in (float): Time interval between polling attempts, in seconds.
             timeout (float): How long to keep polling for the window to appear, in seconds.
                 On a fresh launch the window only exists once Blender has finished starting up.
+
+        Raises:
+            RuntimeError: If the current platform is not Linux.
         """
         if not sys.platform.startswith("linux"):
             raise RuntimeError("Only supported on Linux.")
 
         process = self._subproc_manager.subprocess
+        if process is None:
+            raise RuntimeError("Blender subprocess is not running.")
         deadline = time.monotonic() + timeout
         while True:
             try:

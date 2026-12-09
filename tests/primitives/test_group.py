@@ -3,6 +3,7 @@
 import bpy
 import pytest
 
+from anima.globals.general import get_blender_object, is_animable, is_blender_object
 from anima.primitives.bezier_spline import BezierSpline
 from anima.primitives.group import Group
 from anima.primitives.polytopes import Rectangle
@@ -44,6 +45,27 @@ def test_group_is_dataless_with_hidden_axes():
     assert group.object.type == "EMPTY"
     assert group.object.data is None
     assert group.object.empty_display_size < 1e-3
+
+
+def test_custom_property_methods_read_write_and_raise_for_missing_key():
+    group = Group(name="pytest_group")
+    group.set_custom_property("progress", 0.25)
+    assert group.get_custom_property("progress") == pytest.approx(0.25)
+    assert group.object["progress"] == pytest.approx(0.25)
+    with pytest.raises(KeyError):
+        group.get_custom_property("missing")
+
+
+def test_object_type_helpers_and_blender_object_unwrapping():
+    group = Group(name="pytest_group")
+    assert is_animable(obj=group)
+    assert not is_animable(obj=group.object)
+    assert is_blender_object(obj=group.object)
+    assert not is_blender_object(obj=group)
+    assert get_blender_object(obj=group) is group.object
+    assert get_blender_object(obj=group.object) is group.object
+    with pytest.raises(Exception, match="Unrecognised object"):
+        get_blender_object(obj=None)
 
 
 def test_visibility_skips_unchanged_writes_but_honors_external_changes(monkeypatch):

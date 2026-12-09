@@ -6,7 +6,7 @@ import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import bpy
 
@@ -29,7 +29,7 @@ class RenderSettings:
         resolution: Output (width, height) in pixels.
         device: Cycles device: "CPU" or "GPU". Ignored by EEVEE.
         denoise: Denoise the Cycles result.
-        denoiser: "OPTIX" (fast, needs an NVIDIA RTX GPU) or "OPENIMAGEDENOISE" (slower, works anywhere).
+        denoiser: Used when denoising is enabled: "OPTIX" (needs an NVIDIA RTX GPU) or "OPENIMAGEDENOISE".
         tile_size: Cycles tile edge in pixels. Tiling only bounds render/denoise buffers, not scene memory.
     """
 
@@ -84,7 +84,8 @@ def configure_render(settings: RenderSettings | None = None) -> RenderSettings:
         scene.cycles.samples = settings.samples
         scene.cycles.use_adaptive_sampling = True
         scene.cycles.use_denoising = settings.denoise
-        scene.cycles.denoiser = settings.denoiser
+        if settings.denoise:
+            scene.cycles.denoiser = settings.denoiser
         scene.cycles.use_auto_tile = True
         scene.cycles.tile_size = settings.tile_size
         scene.render.use_persistent_data = False
@@ -96,7 +97,9 @@ def configure_render(settings: RenderSettings | None = None) -> RenderSettings:
     return settings
 
 
-def ensure_camera(location: tuple[float, float, float] = (0, 0, 10), orthographic_scale: float | None = None):
+def ensure_camera(
+    location: tuple[float, float, float] = (0, 0, 10), orthographic_scale: float | None = None
+) -> bpy.types.Object:
     """Make sure the scene has an active camera, creating a top-down one if needed.
 
     Args:
@@ -195,7 +198,7 @@ def render_frame(path: str | Path, frame: int, bit_depth: int = 8) -> Path:
     return Path(path)
 
 
-def _prepare_frames_dir(frames_dir: Path, manifest: dict, restart: bool) -> None:
+def _prepare_frames_dir(frames_dir: Path, manifest: dict[str, Any], restart: bool) -> None:
     """Create `frames_dir`, discard stale frames on restart, and guard against resuming a different render.
 
     Raises:
@@ -244,6 +247,7 @@ def render_sequence(
 
     Raises:
         RuntimeError: If existing frames were rendered with different settings and `restart` is False.
+        KeyboardInterrupt: If rendering is interrupted by the user.
     """
     frames_dir = Path(frames_dir)
     scene = bpy.context.scene

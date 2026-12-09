@@ -285,6 +285,14 @@ def test_next_to_recalculates_after_geometry_changes_and_rejects_invalid_input()
     assert tuple(target.location) == pytest.approx(previous)
 
 
+def test_place_next_to_rejects_invalid_target():
+    from anima.layout import place_next_to
+
+    reference = rectangle(2, 1, "reference")
+    with pytest.raises(TypeError, match="obj"):
+        place_next_to(None, reference, "right", 0.5, "origin")
+
+
 def test_invalid_layout_alignment_and_anchor_are_rejected_without_moving():
     a = rectangle(1, 1, "a")
     a.location = (2, 3, 4)

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import math
 from abc import ABC
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from copy import deepcopy
-from typing import Any
+from typing import Any, TypedDict, cast
 from weakref import WeakSet
 
 import bpy
@@ -24,7 +24,7 @@ from anima.globals.general import (
     make_active,
     outer_product,
 )
-from anima.layout import Alignment, Direction, _place_next_to
+from anima.layout import Alignment, Direction, place_next_to
 from anima.materials.material import (
     get_material_color,
     get_material_opacity,
@@ -35,9 +35,23 @@ from anima.materials.material import (
 from anima.materials.texture import AlbedoMode, TextureSet, _texture_application, apply_texture_set
 
 
+class _MaterialOptions(TypedDict):
+    color: tuple[float, float, float] | tuple[float, float, float, float] | str | None
+    roughness: float | None
+    metallic: float | None
+    specular_ior_level: float | None
+    ior: float | None
+    coat_weight: float | None
+    coat_roughness: float | None
+    sheen_weight: float | None
+    emission_strength: float | None
+    opacity: float | None
+
+
 class Object(ABC):
-    """
-    Base class for all animable objects. Encapsulates the underlying Blender object and provides
+    """Base class for all animable objects.
+
+    Encapsulate the underlying Blender object and provide
     common members and methods for manipulation, parenting, transformation, and animation.
     All subclasses should use cooperative inheritance (i.e., call super()) to maintain the correct
     method resolution order (MRO), especially in multiple inheritance scenarios.
@@ -63,13 +77,16 @@ class Object(ABC):
         parent: Object | None = None,
         **kwargs: Any,
     ) -> None:
-        """Initialises the object.
+        """Initialise the object.
 
         Args:
             bl_object (bpy.types.Object, optional): The Blender object to wrap. Defaults to None.
             name (str, optional): The name of the object. Defaults to 'Object'.
             parent (Object, optional): The parent object. Defaults to None.
             **kwargs: Additional keyword arguments for cooperative inheritance.
+
+        Raises:
+            TypeError: If unexpected keyword arguments are supplied.
         """
         # There should be no additional keyword arguments (assuming cooperative inheritance).
         if kwargs:
@@ -93,6 +110,10 @@ class Object(ABC):
         if parent is not None:
             parent.add_child(self)
 
+    def _validate_child(self, object: Object) -> None:
+        """Validate a child before it is added."""
+        return None
+
     def add_child(self, object: Object) -> None:
         """Adds a sub-object (of type Object) as a child and sets current object as its parent.
 
@@ -103,6 +124,7 @@ class Object(ABC):
             AssertionError: If the object is not animable.
             ValueError: If the object already has a different parent; remove it from that parent first.
         """
+        self._validate_child(object)
         assert is_animable(object), "Can only add animable sub-objects."
         if object._parent is self:  # Idempotent check: already a child of this parent
             return
@@ -311,13 +333,14 @@ class Object(ABC):
         return self._bl_object.location
 
     @location.setter
-    def location(self, loc: tuple[float, float, float] | list[float]) -> None:
+    def location(self, loc: Sequence[float] | Vector) -> None:
         """Set the object's location.
 
         Args:
             loc (tuple or list): A tuple or list of 3 floats representing the location in x, y, z dimensions.
         """
-        self.set_location(*loc)
+        x, y, z = loc
+        self.set_location(x, y, z)
 
     @property
     def layer(self) -> int:
@@ -365,7 +388,7 @@ class Object(ABC):
             TypeError: If the reference is not an Object.
             ValueError: If the objects, geometry, direction, alignment, or gap are unsupported.
         """
-        _place_next_to(self, reference, direction, gap, align)
+        place_next_to(self, reference, direction, gap, align)
 
     # Rotation-related methods ----------------------------------------------------------------------------- #
 
@@ -478,7 +501,8 @@ class Object(ABC):
         rot_matr = Matrix((x_axis, y_axis, z_axis)).transposed()
 
         # Convert to quaternion or Euler angles
-        self.set_rotation(*rot_matr.to_euler(), apply)
+        euler = rot_matr.to_euler()
+        self.set_rotation(euler.x, euler.y, euler.z, apply)
 
     @property
     def rotation(self) -> Euler:
@@ -496,7 +520,8 @@ class Object(ABC):
         Args:
             rot (tuple or list): A tuple or list of 3 floats representing the rotation in Euler angles.
         """
-        self.set_rotation(*rot)
+        x, y, z = rot
+        self.set_rotation(x, y, z)
 
     @property
     def local_matrix(self) -> Matrix:
@@ -592,13 +617,14 @@ class Object(ABC):
         return self._bl_object.scale
 
     @scale.setter
-    def scale(self, scale: tuple[float, float, float] | list[float]) -> None:
+    def scale(self, scale: tuple[float, float, float] | list[float] | Vector) -> None:
         """Set the object's scale.
 
         Args:
             scale (tuple or list): A tuple or list of 3 floats representing the scale in x, y, z dimensions
         """
-        self.set_scale(*scale)
+        x, y, z = scale
+        self.set_scale(x, y, z)
 
     # Other geometric operations --------------------------------------------------------------------------- #
 
@@ -608,6 +634,7 @@ class Object(ABC):
         plane_point: tuple[float, ...] | list[float] | Vector = (0, 0, 0),
     ) -> None:
         """Reflects an object about an arbitrary plane.
+
         Args:
             plane_normal (tuple or list): A 3-element tuple or list representing the normal vector of the plane.
             plane_point (tuple or list, optional): A 3-element tuple or list representing a point on the plane. Defaults to (0, 0, 0).
@@ -669,7 +696,7 @@ class Object(ABC):
         """
         if isinstance(color, tuple) and len(color) == 4 and opacity is not None:
             raise ValueError("Pass either an RGBA color or opacity, not both.")
-        material_options = {
+        material_options: _MaterialOptions = {
             "color": color,
             "roughness": roughness,
             "metallic": metallic,
@@ -753,6 +780,9 @@ class Object(ABC):
         Args:
             color (tuple | str): An RGB or RGBA color. RGBA alpha sets opacity; RGB preserves the existing opacity.
                 Alternatively, a string representing the hex color (e.g. "#RRGGBB").
+
+        Returns:
+            This object.
         """
         return self.set_material_properties(color=color)
 
@@ -796,8 +826,9 @@ class Object(ABC):
     # Property getters/setters for underlying blender object attributes ------------------------------------ #
 
     def set_opacity(self, opacity: float) -> Object:
-        """Set the opacity of the object's material and those of its children. Convenience wrapper around
-        set_material_properties().
+        """Set the opacity of the object's material and those of its children.
+
+        This is a convenience wrapper around `set_material_properties()`.
 
         Args:
             opacity (float): The opacity, from 0.0 (transparent) to 1.0 (opaque).
@@ -893,25 +924,32 @@ class Object(ABC):
         """Turn off debugging for this object."""
         self._write_logs = False
 
-    # Magic methods ---------------------------------------------------------------------------------------- #
+    # Custom properties ------------------------------------------------------------------------------------ #
 
-    def __getitem__(self, attr_name: str) -> Any:
-        """Get a custom property using the [] operator.
+    def get_custom_property(self, attr_name: str) -> Any:
+        """Get a Blender custom property.
 
         Args:
-            attr_name (str): The name of the custom property to get.
+            attr_name: The name of the custom property.
 
         Returns:
-            Any: The value of the custom property."""
-        return self._bl_object[attr_name]
+            The value of the custom property.
 
-    def __setitem__(self, attr_name: str, value: Any) -> None:
-        """Set a custom property using the [] operator.
+        Raises:
+            KeyError: If the property does not exist.
+        """
+        return cast(Any, self._bl_object[attr_name])
+
+    def set_custom_property(self, attr_name: str, value: Any) -> None:
+        """Set a Blender custom property.
 
         Args:
-            attr_name (str): The name of the custom property to set.
-            value (Any): The value to set for the custom property."""
+            attr_name: The name of the custom property.
+            value: The value to set for the custom property.
+        """
         self._bl_object[attr_name] = value
+
+    # Magic methods ---------------------------------------------------------------------------------------- #
 
     def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Object:
         """Deepcopy all contents of the object except those in _deepcopy_excluded_attrs().
@@ -923,6 +961,9 @@ class Object(ABC):
         Returns:
             BaseObject: A new instance of the object with all attributes copied, except those specified in
                 `_deepcopy_excluded_attrs()`.
+
+        Raises:
+            RuntimeError: If the copied Blender object is unavailable.
         """
         if memo is None:
             memo = {}
@@ -939,14 +980,14 @@ class Object(ABC):
         # Copy all attributes except those in attrs_to_excl
         attrs_to_excl = self._deepcopy_excluded_attrs()
         attrs_to_copy = {key: value for key, value in self.__dict__.items() if key not in attrs_to_excl}
-        new_copy.__dict__.update(deepcopy(attrs_to_copy, memo))
+        vars(new_copy).update(deepcopy(attrs_to_copy, memo))
 
         # Initialize excluded attributes as None
         for attr in attrs_to_excl:
             setattr(new_copy, attr, None)
 
         # Copy Blender object manually.
-        new_copy._bl_object = deepcopy_object(self.object, memo=memo)
+        new_copy._bl_object = self._copy_blender_object(memo)
         Object._registry.add(new_copy)
 
         # The copy starts detached, and its copied children must hang off the copy, not the original.
@@ -955,10 +996,30 @@ class Object(ABC):
             child._parent = new_copy
             child._bl_object.parent = new_copy._bl_object
 
-        from .curve_containment import _retarget_copied_bodies
-
-        _retarget_copied_bodies(new_copy, memo[id(_OBJECT_COPY_MEMO)])
+        objects = memo[id(_OBJECT_COPY_MEMO)]
+        pending: list[Object] = [new_copy]
+        while pending:
+            part = pending.pop()
+            pending.extend(part.children)
+            part._on_copy_updated(objects)
         return new_copy
+
+    # Private methods -------------------------------------------------------------------------------------- #
+
+    def _copy_blender_object(self, memo: dict[int, Any]) -> bpy.types.Object:
+        """Copy the Blender object and any subclass-specific Blender data."""
+        copied = deepcopy_object(self.object, memo=memo)
+        if copied is None:
+            raise RuntimeError("Could not copy the Blender object.")
+        return copied
+
+    def _on_copy_updated(self, objects: dict[bpy.types.Object, bpy.types.Object]) -> None:  # noqa: B027
+        """Repair references after a copied hierarchy expands its Blender object map.
+
+        Called on the copy and each descendant as its ancestors finish copying.
+        References to objects copied later can therefore be repaired on a subsequent
+        call. Overrides must be safe to run more than once.
+        """
 
     def _deepcopy_excluded_attrs(self) -> set[str]:
         """Attributes to exclude from deep copying.
@@ -971,8 +1032,6 @@ class Object(ABC):
         for attr in excl_attrs:
             assert hasattr(self, attr), f"Expected attribute '{attr}' to exist in the object."
         return excl_attrs
-
-    # Private methods -------------------------------------------------------------------------------------- #
 
     def _has_data(self) -> bool:
         """Does the Blender object have data?

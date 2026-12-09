@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, fields
 from functools import cache, lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict, cast
 
 import bpy
 import numpy as np
@@ -24,6 +24,21 @@ from anima.materials.material import RGBA, to_rgba
 
 AlbedoMode = Literal["replace", "multiply", "modulate", "ignore"]
 TextureOption = str | float | bool | tuple[float, float] | None
+
+
+class _TextureBuildOptions(TypedDict):
+    albedo_mode: AlbedoMode
+    albedo_strength: float
+    mottling_strength: float
+    ao_strength: float
+    use_ao: bool
+    use_transmission: bool
+    bump_strength: float
+    bump_distance: float
+    normal_strength: float
+    height_reveal: tuple[float, float] | None
+    ink_coverage: tuple[float, float]
+
 
 _MEAN_SAMPLE_SIZE = 64  # Side length of the downscaled copy used to estimate the albedo mean.
 _HEIGHT_SAMPLE_COUNT = 262_144
@@ -94,7 +109,7 @@ class TextureSet:
         directory = Path(directory).expanduser()
         if not directory.is_dir():
             raise FileNotFoundError(f"Texture directory not found: {directory}")
-        size = (physical_size, physical_size) if isinstance(physical_size, int | float) else tuple(physical_size)
+        size = (physical_size, physical_size) if isinstance(physical_size, int | float) else physical_size
 
         found: dict[str, Path] = {}
         for path in sorted(directory.iterdir()):
@@ -194,6 +209,8 @@ def apply_texture_set(
             This multiplies the material's own opacity and may be reversed.
 
     Raises:
+        FileNotFoundError: If a texture map file does not exist.
+        RuntimeError: If an existing texture node group conflicts with the generated group.
         ValueError: If reveal settings are invalid, a height map is missing or has unsaved edits, distinct
             percentiles resolve to the same height, or a custom Alpha link would be overwritten.
     """
@@ -213,19 +230,20 @@ def apply_texture_set(
         if any(link.from_node not in (texture_group, profile_alpha) for link in alpha.links):
             raise ValueError("height_reveal cannot replace an existing custom Alpha link.")
 
-    options_tuple = (
-        ("albedo_mode", albedo_mode),
-        ("albedo_strength", albedo_strength),
-        ("mottling_strength", mottling_strength),
-        ("ao_strength", ao_strength),
-        ("use_ao", use_ao),
-        ("use_transmission", use_transmission),
-        ("bump_strength", bump_strength),
-        ("bump_distance", bump_distance),
-        ("normal_strength", normal_strength),
-        ("height_reveal", height_reveal),
-        ("ink_coverage", ink_coverage),
-    )
+    options: _TextureBuildOptions = {
+        "albedo_mode": albedo_mode,
+        "albedo_strength": albedo_strength,
+        "mottling_strength": mottling_strength,
+        "ao_strength": ao_strength,
+        "use_ao": use_ao,
+        "use_transmission": use_transmission,
+        "bump_strength": bump_strength,
+        "bump_distance": bump_distance,
+        "normal_strength": normal_strength,
+        "height_reveal": height_reveal,
+        "ink_coverage": ink_coverage,
+    }
+    options_tuple = cast(tuple[tuple[str, TextureOption], ...], tuple(options.items()))
     application = _CURRENT_TEXTURE_APPLICATION.get()
     prepared = None
     if application is not None and application.prepared is not None:
@@ -279,7 +297,7 @@ def apply_texture_set(
             _build_texture_group(
                 group,
                 textures,
-                **dict(prepared.options),
+                **options,
             )
             group["anima_texture_signature"] = prepared.signature
             complete = True
@@ -302,6 +320,191 @@ def apply_texture_set(
     refresh_curve_profile(mat)
 
 
+class _TextureGraphBuilder:
+    """Construct a shader node graph from texture maps."""
+
+    def __init__(self, tree: bpy.types.ShaderNodeTree, textures: TextureSet) -> None:
+        self.tree = tree
+        self.textures = textures
+        self.nodes = tree.nodes
+        self.links = tree.links
+        tree.interface.new_socket(name="Native Color", in_out="INPUT", socket_type="NodeSocketColor")
+        self.group_input = self.nodes.new("NodeGroupInput")
+        self.group_output = self.nodes.new("NodeGroupOutput")
+
+        position = self.new("ShaderNodeNewGeometry", "position", 1400, 0)
+        mapping = self.new("ShaderNodeMapping", "mapping", 1200, 0)
+        sx, sy = textures.physical_size
+        mapping.inputs["Scale"].default_value = (1.0 / sx, 1.0 / sy, 1.0)
+        self.links.new(position.outputs["Position"], mapping.inputs["Vector"])
+        self.mapping = mapping
+
+    def output(self, name: str, socket: bpy.types.NodeSocket, socket_type: str) -> None:
+        self.tree.interface.new_socket(name=name, in_out="OUTPUT", socket_type=socket_type)
+        self.links.new(socket, self.group_output.inputs[name])
+
+    def new(self, kind: str, name: str, x: float, y: float) -> bpy.types.Node:
+        node = self.nodes.new(kind)
+        node.name = node.label = NODE_PREFIX + name
+        node.location = (-x, y)
+        return node
+
+    def image(self, key: str, colorspace: str, x: float, y: float) -> bpy.types.Node | None:
+        path = getattr(self.textures, key)
+        if path is None:
+            return None
+        node = self.new("ShaderNodeTexImage", key, x, y)
+        node.image = _load_image(path, colorspace)
+        self.links.new(self.mapping.outputs["Vector"], node.inputs["Vector"])
+        return node
+
+    def add_color_outputs(
+        self,
+        *,
+        albedo_mode: AlbedoMode,
+        albedo_strength: float,
+        mottling_strength: float,
+        ao_strength: float,
+        use_ao: bool,
+    ) -> None:
+        color_out = None
+        albedo = self.image("albedo", "sRGB", 900, 600) if albedo_mode != "ignore" else None
+        if albedo is not None:
+            color_out = albedo.outputs["Color"]
+            if albedo_mode == "modulate":
+                luminance = self.new("ShaderNodeRGBToBW", "luminance", 650, 600)
+                self.links.new(albedo.outputs["Color"], luminance.inputs["Color"])
+                # variation = 1 + k * (luminance / mean - 1), written as luminance * (k / mean) + (1 - k).
+                variation = self.new("ShaderNodeMath", "variation", 400, 600)
+                variation.operation = "MULTIPLY_ADD"
+                variation.use_clamp = False
+                variation.inputs[1].default_value = mottling_strength / _mean_luminance(self.textures.albedo)
+                variation.inputs[2].default_value = 1.0 - mottling_strength
+                self.links.new(luminance.outputs["Val"], variation.inputs[0])
+                tint = self.new("ShaderNodeMix", "tint", 200, 750)
+                tint.data_type = "RGBA"
+                tint.blend_type = "MULTIPLY"
+                tint.clamp_result = True
+                tint.inputs["Factor"].default_value = 1.0
+                self.links.new(self.group_input.outputs["Native Color"], tint.inputs["A"])
+                self.links.new(variation.outputs["Value"], tint.inputs["B"])
+                color_out = tint.outputs["Result"]
+            elif albedo_mode == "multiply":
+                luminance = self.new("ShaderNodeRGBToBW", "luminance", 650, 600)
+                self.links.new(albedo.outputs["Color"], luminance.inputs["Color"])
+                tint = self.new("ShaderNodeMix", "tint", 400, 750)
+                tint.data_type = "RGBA"
+                tint.blend_type = "MULTIPLY"
+                tint.inputs["Factor"].default_value = albedo_strength
+                self.links.new(self.group_input.outputs["Native Color"], tint.inputs["A"])
+                self.links.new(luminance.outputs["Val"], tint.inputs["B"])
+                color_out = tint.outputs["Result"]
+
+        ao = self.image("ao", "Non-Color", 900, 300) if use_ao and albedo_mode != "ignore" else None
+        if ao is not None:
+            if color_out is None:
+                color_out = self.group_input.outputs["Native Color"]
+            ao_mul = self.new("ShaderNodeMix", "ao_multiply", 200, 500)
+            ao_mul.data_type = "RGBA"
+            ao_mul.blend_type = "MULTIPLY"
+            ao_mul.inputs["Factor"].default_value = 1.0
+            self.links.new(color_out, ao_mul.inputs["A"])
+            if albedo_mode == "modulate":
+                ao_value = self.new("ShaderNodeRGBToBW", "ao_value", 650, 300)
+                self.links.new(ao.outputs["Color"], ao_value.inputs["Color"])
+                # variation = 1 + k * (ao / mean - 1), written as ao * (k / mean) + (1 - k).
+                ao_variation = self.new("ShaderNodeMath", "ao_variation", 400, 300)
+                ao_variation.operation = "MULTIPLY_ADD"
+                ao_variation.use_clamp = False
+                ao_variation.inputs[1].default_value = ao_strength / _mean_ao(self.textures.ao)
+                ao_variation.inputs[2].default_value = 1.0 - ao_strength
+                self.links.new(ao_value.outputs["Val"], ao_variation.inputs[0])
+                self.links.new(ao_variation.outputs["Value"], ao_mul.inputs["B"])
+            else:
+                self.links.new(ao.outputs["Color"], ao_mul.inputs["B"])
+            color_out = ao_mul.outputs["Result"]
+        if color_out is not None:
+            self.output("Base Color", color_out, "NodeSocketColor")
+
+    def add_surface_outputs(self, use_transmission: bool) -> None:
+        for key, socket in (("roughness", "Roughness"), ("metallic", "Metallic")):
+            node = self.image(key, "Non-Color", 900, 0 if key == "roughness" else -300)
+            if node is not None:
+                self.output(socket, node.outputs["Color"], "NodeSocketColor")
+
+        if use_transmission:
+            node = self.image("transmission", "Non-Color", 900, -600)
+            if node is not None:
+                self.output("Transmission Weight", node.outputs["Color"], "NodeSocketColor")
+
+    def add_normal_outputs(
+        self,
+        *,
+        normal_strength: float,
+        bump_strength: float,
+        bump_distance: float,
+        height_reveal: tuple[float, float] | None,
+        ink_coverage: tuple[float, float],
+    ) -> None:
+        normal_socket = None
+        normal_tex = self.image("normal", "Non-Color", 900, -900)
+        if normal_tex is not None:
+            normal_map = self.new("ShaderNodeNormalMap", "normal_map", 400, -900)
+            # Surfaces lie in the XY plane and have no reliable UVs, so tangent space equals world space.
+            normal_map.space = "WORLD"
+            normal_map.inputs["Strength"].default_value = normal_strength
+            self.links.new(normal_tex.outputs["Color"], normal_map.inputs["Color"])
+            normal_socket = normal_map.outputs["Normal"]
+
+        height = self.image("height", "Non-Color", 900, -1200)
+        if height is not None:
+            bump = self.new("ShaderNodeBump", "bump", 400, -1200)
+            bump.inputs["Strength"].default_value = bump_strength
+            bump.inputs["Distance"].default_value = bump_distance
+            self.links.new(height.outputs["Color"], bump.inputs["Height"])
+            if normal_socket is not None:
+                self.links.new(normal_socket, bump.inputs["Normal"])
+            normal_socket = bump.outputs["Normal"]
+            if height_reveal is not None:
+                if self.textures.height is None:
+                    raise ValueError("height_reveal requires a height map.")
+                low, high = _height_thresholds(self.textures.height, height_reveal)
+                if low == high:
+                    below = self.new("ShaderNodeMath", "reveal_below", 400, -1500)
+                    below.operation = "LESS_THAN"
+                    below.inputs[1].default_value = low
+                    self.links.new(height.outputs["Color"], below.inputs[0])
+                    coverage = self.new("ShaderNodeMath", "reveal_coverage", 200, -1500)
+                    coverage.operation = "MULTIPLY_ADD"
+                    coverage.inputs[1].default_value = ink_coverage[0] - ink_coverage[1]
+                    coverage.inputs[2].default_value = ink_coverage[1]
+                    self.links.new(below.outputs["Value"], coverage.inputs[0])
+                    coverage_socket = coverage.outputs["Value"]
+                else:
+                    coverage = self.new("ShaderNodeMapRange", "reveal_coverage", 400, -1500)
+                    coverage.clamp = True
+                    coverage.inputs["From Min"].default_value = low
+                    coverage.inputs["From Max"].default_value = high
+                    coverage.inputs["To Min"].default_value = ink_coverage[0]
+                    coverage.inputs["To Max"].default_value = ink_coverage[1]
+                    self.links.new(height.outputs["Color"], coverage.inputs["Value"])
+                    coverage_socket = coverage.outputs["Result"]
+                opacity_input = self.tree.interface.new_socket(
+                    name="Native Opacity", in_out="INPUT", socket_type="NodeSocketFloat"
+                )
+                opacity_input.default_value = 1.0
+                opacity = self.new("ShaderNodeMath", "reveal_opacity", 0, -1500)
+                opacity.operation = "MULTIPLY"
+                self.links.new(coverage_socket, opacity.inputs[0])
+                self.links.new(self.group_input.outputs["Native Opacity"], opacity.inputs[1])
+                self.output("Alpha", opacity.outputs["Value"], "NodeSocketFloat")
+        if normal_socket is not None:
+            self.output("Normal", normal_socket, "NodeSocketVector")
+
+    def finish(self) -> None:
+        self.tree["anima_uses_native_color"] = self.group_input.outputs["Native Color"].is_linked
+
+
 def _build_texture_group(
     tree: bpy.types.ShaderNodeTree,
     textures: TextureSet,
@@ -319,160 +522,23 @@ def _build_texture_group(
     ink_coverage: tuple[float, float],
 ) -> None:
     """Build a reusable texture graph with an independent native-color input."""
-    tree.interface.new_socket(name="Native Color", in_out="INPUT", socket_type="NodeSocketColor")
-    nodes, links = tree.nodes, tree.links
-    group_input = nodes.new("NodeGroupInput")
-    group_output = nodes.new("NodeGroupOutput")
-
-    def output(name: str, socket: bpy.types.NodeSocket, socket_type: str) -> None:
-        tree.interface.new_socket(name=name, in_out="OUTPUT", socket_type=socket_type)
-        links.new(socket, group_output.inputs[name])
-
-    def new(kind: str, name: str, x: float, y: float) -> bpy.types.Node:
-        node = nodes.new(kind)
-        node.name = node.label = NODE_PREFIX + name
-        node.location = (-x, y)
-        return node
-
-    position = new("ShaderNodeNewGeometry", "position", 1400, 0)
-    mapping = new("ShaderNodeMapping", "mapping", 1200, 0)
-    sx, sy = textures.physical_size
-    mapping.inputs["Scale"].default_value = (1.0 / sx, 1.0 / sy, 1.0)
-    links.new(position.outputs["Position"], mapping.inputs["Vector"])
-
-    def image(key: str, colorspace: str, x: float, y: float) -> bpy.types.Node | None:
-        path = getattr(textures, key)
-        if path is None:
-            return None
-        node = new("ShaderNodeTexImage", key, x, y)
-        node.image = _load_image(path, colorspace)
-        links.new(mapping.outputs["Vector"], node.inputs["Vector"])
-        return node
-
-    color_out = None  # The color socket to feed Base Color, if any.
-    albedo = image("albedo", "sRGB", 900, 600) if albedo_mode != "ignore" else None
-    if albedo is not None:
-        color_out = albedo.outputs["Color"]
-        if albedo_mode == "modulate":
-            luminance = new("ShaderNodeRGBToBW", "luminance", 650, 600)
-            links.new(albedo.outputs["Color"], luminance.inputs["Color"])
-            # variation = 1 + k * (luminance / mean - 1), written as luminance * (k / mean) + (1 - k).
-            variation = new("ShaderNodeMath", "variation", 400, 600)
-            variation.operation = "MULTIPLY_ADD"
-            variation.use_clamp = False
-            variation.inputs[1].default_value = mottling_strength / _mean_luminance(textures.albedo)
-            variation.inputs[2].default_value = 1.0 - mottling_strength
-            links.new(luminance.outputs["Val"], variation.inputs[0])
-            tint = new("ShaderNodeMix", "tint", 200, 750)
-            tint.data_type = "RGBA"
-            tint.blend_type = "MULTIPLY"
-            tint.clamp_result = True
-            tint.inputs["Factor"].default_value = 1.0
-            links.new(group_input.outputs["Native Color"], tint.inputs["A"])
-            links.new(variation.outputs["Value"], tint.inputs["B"])
-            color_out = tint.outputs["Result"]
-        elif albedo_mode == "multiply":
-            luminance = new("ShaderNodeRGBToBW", "luminance", 650, 600)
-            links.new(albedo.outputs["Color"], luminance.inputs["Color"])
-            tint = new("ShaderNodeMix", "tint", 400, 750)
-            tint.data_type = "RGBA"
-            tint.blend_type = "MULTIPLY"
-            tint.inputs["Factor"].default_value = albedo_strength
-            links.new(group_input.outputs["Native Color"], tint.inputs["A"])
-            links.new(luminance.outputs["Val"], tint.inputs["B"])
-            color_out = tint.outputs["Result"]
-
-    ao = image("ao", "Non-Color", 900, 300) if use_ao and albedo_mode != "ignore" else None
-    if ao is not None:
-        if color_out is None:  # Only reached when there is no albedo map, so the base color is the native one.
-            color_out = group_input.outputs["Native Color"]
-        ao_mul = new("ShaderNodeMix", "ao_multiply", 200, 500)
-        ao_mul.data_type = "RGBA"
-        ao_mul.blend_type = "MULTIPLY"
-        ao_mul.inputs["Factor"].default_value = 1.0
-        links.new(color_out, ao_mul.inputs["A"])
-        if albedo_mode == "modulate":
-            ao_value = new("ShaderNodeRGBToBW", "ao_value", 650, 300)
-            links.new(ao.outputs["Color"], ao_value.inputs["Color"])
-            # variation = 1 + k * (ao / mean - 1), written as ao * (k / mean) + (1 - k).
-            ao_variation = new("ShaderNodeMath", "ao_variation", 400, 300)
-            ao_variation.operation = "MULTIPLY_ADD"
-            ao_variation.use_clamp = False
-            ao_variation.inputs[1].default_value = ao_strength / _mean_ao(textures.ao)
-            ao_variation.inputs[2].default_value = 1.0 - ao_strength
-            links.new(ao_value.outputs["Val"], ao_variation.inputs[0])
-            links.new(ao_variation.outputs["Value"], ao_mul.inputs["B"])
-        else:
-            links.new(ao.outputs["Color"], ao_mul.inputs["B"])
-        color_out = ao_mul.outputs["Result"]
-    if color_out is not None:
-        output("Base Color", color_out, "NodeSocketColor")
-
-    for key, socket in (("roughness", "Roughness"), ("metallic", "Metallic")):
-        node = image(key, "Non-Color", 900, 0 if key == "roughness" else -300)
-        if node is not None:
-            output(socket, node.outputs["Color"], "NodeSocketColor")
-
-    if use_transmission:
-        node = image("transmission", "Non-Color", 900, -600)
-        if node is not None:
-            output("Transmission Weight", node.outputs["Color"], "NodeSocketColor")
-
-    normal_socket = None
-    normal_tex = image("normal", "Non-Color", 900, -900)
-    if normal_tex is not None:
-        normal_map = new("ShaderNodeNormalMap", "normal_map", 400, -900)
-        # Surfaces lie in the XY plane and have no reliable UVs, so tangent space equals world space.
-        normal_map.space = "WORLD"
-        normal_map.inputs["Strength"].default_value = normal_strength
-        links.new(normal_tex.outputs["Color"], normal_map.inputs["Color"])
-        normal_socket = normal_map.outputs["Normal"]
-
-    height = image("height", "Non-Color", 900, -1200)
-    if height is not None:
-        bump = new("ShaderNodeBump", "bump", 400, -1200)
-        bump.inputs["Strength"].default_value = bump_strength
-        bump.inputs["Distance"].default_value = bump_distance
-        links.new(height.outputs["Color"], bump.inputs["Height"])
-        if normal_socket is not None:
-            links.new(normal_socket, bump.inputs["Normal"])
-        normal_socket = bump.outputs["Normal"]
-        if height_reveal is not None:
-            if textures.height is None:
-                raise ValueError("height_reveal requires a height map.")
-            low, high = _height_thresholds(textures.height, height_reveal)
-            if low == high:
-                below = new("ShaderNodeMath", "reveal_below", 400, -1500)
-                below.operation = "LESS_THAN"
-                below.inputs[1].default_value = low
-                links.new(height.outputs["Color"], below.inputs[0])
-                coverage = new("ShaderNodeMath", "reveal_coverage", 200, -1500)
-                coverage.operation = "MULTIPLY_ADD"
-                coverage.inputs[1].default_value = ink_coverage[0] - ink_coverage[1]
-                coverage.inputs[2].default_value = ink_coverage[1]
-                links.new(below.outputs["Value"], coverage.inputs[0])
-                coverage_socket = coverage.outputs["Value"]
-            else:
-                coverage = new("ShaderNodeMapRange", "reveal_coverage", 400, -1500)
-                coverage.clamp = True
-                coverage.inputs["From Min"].default_value = low
-                coverage.inputs["From Max"].default_value = high
-                coverage.inputs["To Min"].default_value = ink_coverage[0]
-                coverage.inputs["To Max"].default_value = ink_coverage[1]
-                links.new(height.outputs["Color"], coverage.inputs["Value"])
-                coverage_socket = coverage.outputs["Result"]
-            opacity_input = tree.interface.new_socket(
-                name="Native Opacity", in_out="INPUT", socket_type="NodeSocketFloat"
-            )
-            opacity_input.default_value = 1.0
-            opacity = new("ShaderNodeMath", "reveal_opacity", 0, -1500)
-            opacity.operation = "MULTIPLY"
-            links.new(coverage_socket, opacity.inputs[0])
-            links.new(group_input.outputs["Native Opacity"], opacity.inputs[1])
-            output("Alpha", opacity.outputs["Value"], "NodeSocketFloat")
-    if normal_socket is not None:
-        output("Normal", normal_socket, "NodeSocketVector")
-    tree["anima_uses_native_color"] = group_input.outputs["Native Color"].is_linked
+    graph = _TextureGraphBuilder(tree, textures)
+    graph.add_color_outputs(
+        albedo_mode=albedo_mode,
+        albedo_strength=albedo_strength,
+        mottling_strength=mottling_strength,
+        ao_strength=ao_strength,
+        use_ao=use_ao,
+    )
+    graph.add_surface_outputs(use_transmission)
+    graph.add_normal_outputs(
+        normal_strength=normal_strength,
+        bump_strength=bump_strength,
+        bump_distance=bump_distance,
+        height_reveal=height_reveal,
+        ink_coverage=ink_coverage,
+    )
+    graph.finish()
 
 
 def remove_texture_nodes(mat: bpy.types.Material) -> None:
@@ -489,12 +555,14 @@ def remove_texture_nodes(mat: bpy.types.Material) -> None:
     has_group_color = (
         group is not None and group.node_tree is not None and group.node_tree.get("anima_uses_native_color")
     )
-    if native is not None or has_group_color:
+    color = None
+    if native is not None:
+        color = native.outputs[0].default_value
+    elif group is not None and has_group_color:
+        color = group.inputs["Native Color"].default_value
+    if color is not None:
         bsdf = nodes.get("Principled BSDF")
         if bsdf is not None:
-            color = (
-                native.outputs[0].default_value if native is not None else group.inputs["Native Color"].default_value
-            )
             bsdf.inputs["Base Color"].default_value = tuple(color)
     for node in [n for n in nodes if n.name.startswith(NODE_PREFIX)]:
         nodes.remove(node)
@@ -535,12 +603,13 @@ def _validate_reveal_options(
     ink_coverage: tuple[float, float],
 ) -> None:
     def valid_pair(value: object) -> bool:
-        return (
-            isinstance(value, tuple)
-            and len(value) == 2
-            and all(
-                isinstance(v, int | float) and not isinstance(v, bool) and np.isfinite(v) and 0 <= v <= 1 for v in value
-            )
+        if not isinstance(value, tuple):
+            return False
+        values = cast(tuple[object, ...], value)
+        if len(values) != 2:
+            return False
+        return all(
+            isinstance(v, int | float) and not isinstance(v, bool) and np.isfinite(v) and 0 <= v <= 1 for v in values
         )
 
     if not valid_pair(ink_coverage):

@@ -34,6 +34,9 @@ class GlyphBorder(Object):
             outline: An svgtools.Path object representing the glyph border.
             name: Name for this GlyphBorder object.
             body: Filled body used to contain the border, if available.
+
+        Raises:
+            ValueError: If `body` does not contain a contour for each border subpath.
         """
         assert isinstance(outline, svgtools.Path), "Outline must be an instance of svgtools.Path"
         super().__init__(name=name)
@@ -162,7 +165,7 @@ class GlyphBorder(Object):
         return self
 
     def _hierarchy_objects(self) -> Iterator[Object]:
-        pending = [self]
+        pending: list[Object] = [self]
         while pending:
             node = pending.pop()
             yield node

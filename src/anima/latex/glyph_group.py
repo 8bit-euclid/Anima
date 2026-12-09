@@ -46,6 +46,9 @@ class GlyphSelection(Sequence[Glyph]):
         """Set each selected glyph's color and return this selection.
 
         RGB preserves opacity; RGBA also sets it. Hex color strings are supported.
+
+        Returns:
+            This selection.
         """
         for glyph in self:
             glyph.set_color(color)
@@ -169,6 +172,9 @@ class GlyphGroup(Group):
             font_size: Base font size in TeX points.
             with_borders: Whether to create animatable glyph outlines.
             tex_template: Optional reusable preamble-only TeX document.
+
+        Returns:
+            A glyph group with the rendered glyphs mapped to the input parts.
 
         Raises:
             ValueError: If parts is empty, a name is empty, the font size is invalid,
@@ -296,19 +302,25 @@ class GlyphGroup(Group):
     def __iter__(self) -> Iterator[Glyph]:
         """Iterate over glyphs in this group.
 
-        Yields:
-            Each Glyph in order.
+        Returns:
+            An iterator over the glyphs in order.
         """
         return iter(self.glyphs)
 
-    def __getitem__(self, index: int) -> Glyph:
-        """Get a glyph by index.
+    @overload
+    def __getitem__(self, index: int) -> Glyph: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> list[Glyph]: ...
+
+    def __getitem__(self, index: int | slice) -> Glyph | list[Glyph]:
+        """Get a glyph or list of glyphs.
 
         Args:
-            index: Index of the glyph.
+            index: An integer or slice selecting glyphs.
 
         Returns:
-            The Glyph at the given index.
+            The selected glyph or list of glyphs.
         """
         return self.glyphs[index]
 
@@ -398,8 +410,11 @@ def _scale_outline(outline: svgtools.Path, factor: float) -> svgtools.Path:
 
     Returns:
         A new SVG outline with all control points scaled.
+
+    Raises:
+        ValueError: If the outline contains an unsupported segment type.
     """
-    segments = []
+    segments: list[svgtools.Line | svgtools.CubicBezier] = []
     for segment in outline:
         if isinstance(segment, svgtools.Line):
             segments.append(svgtools.Line(segment.start * factor, segment.end * factor))

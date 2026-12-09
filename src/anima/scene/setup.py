@@ -12,6 +12,12 @@ def configure_camera() -> bpy.types.Object:
     The render resolution must match the profile; pixel aspect is set to square,
     render borders and depth of field are disabled. The camera remains editable
     afterwards, including for intentional zooms.
+
+    Returns:
+        The configured active camera.
+
+    Raises:
+        ValueError: If the render resolution or active camera state is incompatible with the profile.
     """
     profile = get_profile()
     scene = bpy.context.scene

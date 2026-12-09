@@ -1,14 +1,15 @@
 import math
+from typing import TypeGuard, cast
 
 import bpy
-from mathutils import Color
+from mathutils import Color  # pyright: ignore[reportMissingModuleSource]
 
 RGB8 = tuple[int, int, int]
 RGBA8 = tuple[int, int, int, int]
 RGB = tuple[float, float, float]
 RGBA = tuple[float, float, float, float]
 HEX = str
-PALETTE = dict[str, RGB | RGBA | HEX]
+PALETTE = dict[str, RGB | RGBA | RGB8 | RGBA8 | HEX]
 
 PALETTES: dict[str, PALETTE] = {
     "byrne_euclid": {
@@ -40,10 +41,12 @@ def get_palette_color(palette: str, color_name: str) -> RGB | RGBA:
 
     Returns:
         The RGB or RGBA tuple assigned to the requested palette color. Hex colors are
-        converted from sRGB to scene-linear RGB; numeric tuples are returned unchanged.
+        converted from sRGB to scene-linear RGB, 8-bit tuples are normalized, and
+        normalized tuples are returned unchanged.
 
     Raises:
         KeyError: If the palette or color name does not exist.
+        TypeError: If a palette entry is not a valid colour value.
     """
     color = PALETTES[palette][color_name]
     if isinstance(color, str):
@@ -89,6 +92,9 @@ def create_color_material(
     """Get or create a material with the given name and set its color and shader properties.
 
     Properties left as None keep their current values (or the matte defaults for a new material).
+
+    Returns:
+        The material with the requested shader properties.
     """
     mat = get_or_create_material(name)
     set_material_properties(
@@ -153,7 +159,7 @@ def get_or_create_material(name: str) -> bpy.types.Material:
 def set_material_properties(
     mat: bpy.types.Material,
     *,
-    color: RGB | RGBA | RGB8 | RGBA8 | None = None,
+    color: RGB | RGBA | RGB8 | RGBA8 | HEX | None = None,
     roughness: float | None = None,
     metallic: float | None = None,
     specular_ior_level: float | None = None,
@@ -163,7 +169,7 @@ def set_material_properties(
     sheen_weight: float | None = None,
     emission_strength: float | None = None,
     opacity: float | None = None,
-):
+) -> None:
     """Update the given color and shader properties of a material, leaving those set to None unchanged.
 
     Args:
@@ -180,6 +186,9 @@ def set_material_properties(
         emission_strength: Strength of the (color-matched) emission.
         opacity: Overall surface opacity, from 0.0 (transparent) to 1.0 (opaque). Multiplies any curve-width
             opacity profile or texture-based ink coverage. Do not pass with RGBA color.
+
+    Raises:
+        ValueError: If both an RGBA color and a separate opacity are supplied.
     """
     has_color_alpha = isinstance(color, tuple) and len(color) == 4
     if has_color_alpha and opacity is not None:
@@ -256,7 +265,7 @@ def get_material_opacity(mat: bpy.types.Material) -> float:
     return float(bsdf.inputs["Alpha"].default_value)
 
 
-def create_area_light(name: str = "Key Light"):
+def create_area_light(name: str = "Key Light") -> bpy.types.Object:
     """Create an area light in the scene.
 
     Args:
@@ -332,6 +341,9 @@ def to_rgba(color: RGB | RGBA | RGB8 | RGBA8 | HEX) -> RGBA:
 
     Returns:
         The (r, g, b, a) equivalent of the given color in normalized float form.
+
+    Raises:
+        TypeError: If `color` is not a supported color value.
     """
     if _is_hex_str(color):
         color = hex_to_rgb(color)
@@ -341,35 +353,31 @@ def to_rgba(color: RGB | RGBA | RGB8 | RGBA8 | HEX) -> RGBA:
         color = rgba8_to_rgba(color)
     if not (_is_rgb_tuple(color, min_value=0.0, max_value=1.0) or _is_rgba_tuple(color, min_value=0.0, max_value=1.0)):
         raise TypeError("Expected an RGB or RGBA tuple")
-    return tuple(color) if len(color) == 4 else (*color, 1.0)
+    return cast(RGBA, tuple(color)) if len(color) == 4 else (*color, 1.0)
 
 
 def rgb_to_rgb8(rgb: RGB) -> RGB8:
     """Convert a normalized float RGB tuple into 8-bit integer channels."""
-    if not _is_rgb_tuple(rgb, min_value=0.0, max_value=1.0):
-        raise ValueError("RGB values must be three floats from 0.0 to 1.0")
-    return tuple(_to_8bit_int(channel) for channel in rgb)
+    red, green, blue = _normalized_to_8bit_channels(rgb, 3, "RGB", "three")
+    return red, green, blue
 
 
 def rgba_to_rgba8(rgba: RGBA) -> RGBA8:
     """Convert a normalized float RGBA tuple into 8-bit integer channels."""
-    if not _is_rgba_tuple(rgba, min_value=0.0, max_value=1.0):
-        raise ValueError("RGBA values must be four floats from 0.0 to 1.0")
-    return tuple(_to_8bit_int(channel) for channel in rgba)
+    red, green, blue, alpha = _normalized_to_8bit_channels(rgba, 4, "RGBA", "four")
+    return red, green, blue, alpha
 
 
 def rgb8_to_rgb(rgb8: RGB8) -> RGB:
     """Convert an 8-bit integer RGB tuple into a normalized float tuple."""
-    if not _is_rgb8_tuple(rgb8):
-        raise ValueError("RGB8 values must be three integers from 0 to 255")
-    return tuple(_to_normalized_float(channel) for channel in rgb8)
+    red, green, blue = _8bit_to_normalized_channels(rgb8, 3, "RGB8", "three")
+    return red, green, blue
 
 
 def rgba8_to_rgba(rgba8: RGBA8) -> RGBA:
     """Convert an 8-bit integer RGBA tuple into a normalized float tuple."""
-    if not _is_rgba8_tuple(rgba8):
-        raise ValueError("RGBA8 values must be four integers from 0 to 255")
-    return tuple(_to_normalized_float(channel) for channel in rgba8)
+    red, green, blue, alpha = _8bit_to_normalized_channels(rgba8, 4, "RGBA8", "four")
+    return red, green, blue, alpha
 
 
 def srgb_to_linear_rgba(color: RGB | RGBA) -> RGBA:
@@ -380,6 +388,9 @@ def srgb_to_linear_rgba(color: RGB | RGBA) -> RGBA:
 
     Returns:
         The (r, g, b, a) equivalent of the given color in linear color space.
+
+    Raises:
+        TypeError: If `color` is not an RGB or RGBA tuple of floats in [0, 1].
     """
     if not (_is_rgb_tuple(color, min_value=0.0, max_value=1.0) or _is_rgba_tuple(color, min_value=0.0, max_value=1.0)):
         raise TypeError("Expected an RGB or RGBA tuple")
@@ -396,18 +407,27 @@ def hex_to_rgb(hex_color: HEX) -> RGB:
 
     Returns:
         The corresponding RGB tuple with normalized float values.
+
+    Raises:
+        TypeError: If `hex_color` is not a string.
+        ValueError: If `hex_color` is not a six-digit hexadecimal color.
     """
     if not _is_hex_str(hex_color):
         if not isinstance(hex_color, str):
             raise TypeError("Expected a HEX color string")
         raise ValueError("Expected a 6-digit HEX color")
     hex_color = hex_color.strip().lstrip("#")
-    rgb8 = tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
+    rgb8 = (
+        int(hex_color[0:2], 16),
+        int(hex_color[2:4], 16),
+        int(hex_color[4:6], 16),
+    )
     return rgb8_to_rgb(rgb8)
 
 
 def hex_to_rgb8(hex_color: HEX) -> RGB8:
     """Convert a HEX color string to an 8-bit integer RGB tuple.
+
     Args:
         hex_color: A HEX color string, e.g., "#FF00AA" or "FF00AA".
 
@@ -434,40 +454,59 @@ def rgb8_to_hex(rgb8: RGB8) -> HEX:
 # Private helper functions for color validation and conversion --------------------------------------------- #
 
 
-def _is_numeric_channel(value: object) -> bool:
+def _is_numeric_channel(value: object) -> TypeGuard[int | float]:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
-def _is_color_tuple(value: object, size: int, *, min_value: float | int, max_value: float | int) -> bool:
-    return (
-        isinstance(value, tuple)
-        and len(value) == size
-        and all(_is_numeric_channel(channel) for channel in value)
-        and all(min_value <= channel <= max_value for channel in value)
+def _is_tuple(value: object) -> TypeGuard[tuple[object, ...]]:
+    return isinstance(value, tuple)
+
+
+def _is_color_tuple(
+    value: object, size: int, *, min_value: float | int, max_value: float | int
+) -> TypeGuard[tuple[int | float, ...]]:
+    if not _is_tuple(value) or len(value) != size:
+        return False
+    return all(_is_numeric_channel(channel) for channel in value) and all(
+        min_value <= channel <= max_value for channel in cast(tuple[int | float, ...], value)
     )
 
 
-def _is_rgb_tuple(value: object, *, min_value: float | int = 0.0, max_value: float | int = 1.0) -> bool:
+def _is_rgb_tuple(value: object, *, min_value: float | int = 0.0, max_value: float | int = 1.0) -> TypeGuard[RGB]:
     return _is_color_tuple(value, 3, min_value=min_value, max_value=max_value)
 
 
-def _is_rgba_tuple(value: object, *, min_value: float | int = 0.0, max_value: float | int = 1.0) -> bool:
+def _is_rgba_tuple(value: object, *, min_value: float | int = 0.0, max_value: float | int = 1.0) -> TypeGuard[RGBA]:
     return _is_color_tuple(value, 4, min_value=min_value, max_value=max_value)
 
 
-def _is_rgb8_tuple(value: object) -> bool:
-    return _is_color_tuple(value, 3, min_value=0, max_value=255) and all(
-        isinstance(channel, int) and not isinstance(channel, bool) for channel in value
-    )
+def _is_rgb8_tuple(value: object) -> TypeGuard[RGB8]:
+    return _is_color8_tuple(value, 3)
 
 
-def _is_rgba8_tuple(value: object) -> bool:
-    return _is_color_tuple(value, 4, min_value=0, max_value=255) and all(
-        isinstance(channel, int) and not isinstance(channel, bool) for channel in value
-    )
+def _is_rgba8_tuple(value: object) -> TypeGuard[RGBA8]:
+    return _is_color8_tuple(value, 4)
 
 
-def _is_hex_str(value: object) -> bool:
+def _is_color8_tuple(value: object, size: int) -> bool:
+    if not _is_color_tuple(value, size, min_value=0, max_value=255):
+        return False
+    return all(isinstance(channel, int) and not isinstance(channel, bool) for channel in value)
+
+
+def _normalized_to_8bit_channels(color: tuple[float | int, ...], size: int, name: str, count: str) -> tuple[int, ...]:
+    if not _is_color_tuple(color, size, min_value=0.0, max_value=1.0):
+        raise ValueError(f"{name} values must be {count} floats from 0.0 to 1.0")
+    return tuple(_to_8bit_int(channel) for channel in color)
+
+
+def _8bit_to_normalized_channels(color: tuple[int, ...], size: int, name: str, count: str) -> tuple[float, ...]:
+    if not _is_color8_tuple(color, size):
+        raise ValueError(f"{name} values must be {count} integers from 0 to 255")
+    return tuple(_to_normalized_float(channel) for channel in color)
+
+
+def _is_hex_str(value: object) -> TypeGuard[HEX]:
     if not isinstance(value, str):
         return False
     candidate = value.strip().lstrip("#")

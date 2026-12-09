@@ -36,6 +36,11 @@ urls = { homepage = "https://github.com/8bit-euclid/Anima" }
 dev = [
    "ruff>=0.16.9", # Match the version pinned in .pre-commit-config.yaml
    "pre-commit>=4.6.2",
+   "pyright>=1.1.414",
+   "pytest-cov>=7.1.0",
+]
+mutation = [
+    "mutmut==3.10.0",
 ]
 
 ## Setuptools configurations
@@ -57,10 +62,27 @@ addopts = [
     "--ignore=tests/visual_tests/",
 ]
 
+[tool.coverage.run]
+omit = ["src/anima/globals/easybpy.py"]
+
+[tool.coverage.report]
+fail_under = 80
+
+[tool.pyright]
+include = ["src"]
+exclude = ["src/anima/.ideas", "src/anima/globals/easybpy.py"]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+stubPath = "typings"
+reportPrivateUsage = "none"
+reportUnnecessaryIsInstance = "none"
+
 ## Ruff linter and formatter configurations
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py313"
 src = ["src"]
 
 exclude = [
@@ -76,6 +98,8 @@ exclude = [
 ]
 
 [tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
 select = [
     "E",      # pycodestyle errors
     "W",      # pycodestyle warnings
@@ -83,6 +107,24 @@ select = [
     "I",      # isort
     "B",      # bugbear
     "UP",     # pyupgrade
+    "PGH003", # Require specific codes for type: ignore comments
+]
+extend-select = [
+    "D101",
+    "D102",
+    "D103",
+    "ANN201",
+    "D205",
+    "D405",
+    "D411",
+    "D415",
+    "D417",
+    "DOC102",
+    "DOC201",
+    "DOC202",
+    "DOC402",
+    "DOC403",
+    "DOC501",
 ]
 ignore = [
     "E402",   # module level import not at top
@@ -96,9 +138,31 @@ ignore = [
 "__init__.py" = ["F401", "F403"]  # Re-exports and star imports in package inits
 "tests/*" = ["F401"]
 "tests/visual_tests/*" = ["F841"]
+"tests/**/*.py" = [
+    "D101",
+    "D102",
+    "D103",
+    "D417",
+    "DOC102",
+    "DOC201",
+    "DOC202",
+    "DOC402",
+    "DOC403",
+    "DOC501",
+    "ANN201",
+]
 "src/anima/main.py" = ["E402", "F401"]
 "src/anima/primitives/points.py" = ["F403", "F405"]
 "src/anima/primitives/polytopes.py" = ["F403", "F405"]
+"src/anima/animation/timeline.py" = ["UP040"]  # Keep the runtime TypeAlias form.
+"src/anima/layout.py" = ["UP047"]  # Keep the runtime TypeVar-based generic form.
+"src/anima/materials/texture.py" = ["UP043"]  # Preserve explicit runtime Generator arguments.
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pydoclint]
+ignore-one-line-docstrings = true
 
 [tool.ruff.lint.isort]
 combine-as-imports = true

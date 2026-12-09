@@ -45,8 +45,13 @@ def _run_logged(command: list[str], log_every: float = 5.0) -> int:
 
     Returns:
         The process exit code.
+
+    Raises:
+        RuntimeError: If the process output stream is unavailable.
     """
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if process.stdout is None:
+        raise RuntimeError("ffmpeg process output was not captured.")
     last_log = 0.0
     fields: dict[str, str] = {}
     for line in process.stdout:

@@ -64,9 +64,10 @@ class BlenderTriangulator(Triangulator):
     name = "blender"
 
     def _triangulate(self, rings: list[Ring]) -> np.ndarray:
-        import bpy  # noqa: F401  mathutils must be imported after bpy outside of Blender
-        from mathutils import Vector
-        from mathutils.geometry import tessellate_polygon
+        # Importing bpy first initializes mathutils in Blender.
+        import bpy  # pyright: ignore[reportUnusedImport]  # noqa: F401
+        from mathutils import Vector  # pyright: ignore[reportMissingModuleSource]
+        from mathutils.geometry import tessellate_polygon  # pyright: ignore[reportMissingModuleSource]
 
         polylines = [[Vector((x, y, 0.0)) for x, y in ring] for ring in rings]
         return np.array(tessellate_polygon(polylines), dtype=np.int64)
@@ -81,6 +82,9 @@ def get_triangulator(name: str = DEFAULT_TRIANGULATOR) -> Triangulator:
 
     Args:
         name: Registered backend name ("earcut" or "blender").
+
+    Returns:
+        A new triangulator for the requested backend.
 
     Raises:
         ValueError: If `name` is not a registered backend.

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from array import array
-from collections.abc import Iterable
+from collections.abc import Sequence
 from typing import Any
 
 import bpy
@@ -12,12 +12,14 @@ from scipy import integrate
 
 from anima.globals.general import (
     Vector,
+    VectorLike,
     add_line_segment,
     add_object,
     deepcopy_object,
     disable_print,
     enable_print,
     make_3d_vector,
+    reciprocal,
     rotate_90,
 )
 
@@ -31,6 +33,9 @@ NUM_PARAM_LOOKUP_PTS = 40
 NUM_GAUSS_NODES = 128
 _GAUSS_LEGENDRE = np.polynomial.legendre.leggauss(NUM_GAUSS_NODES)
 Coefficients = tuple[float, float, float]
+_VectorTuple = tuple[float, float, float]
+_PointGeometry = tuple[_VectorTuple, _VectorTuple, _VectorTuple]
+_SplineGeometry = tuple[_PointGeometry, ...]
 
 
 class BezierSpline(Curve):
@@ -38,9 +43,9 @@ class BezierSpline(Curve):
 
     The spline points are anchors; each segment uses the right handle of its
     first anchor and the left handle of its second. The spline parameter spans
-    [0, 1], with an equal interval for each segment. In contrast, ``point``,
-    ``tangent`` and ``normal`` accept a fraction of the total arc length.
-    ``length`` accepts the spline parameter rather than an arc-length fraction.
+    [0, 1], with an equal interval for each segment. ``point``, ``tangent``,
+    ``normal`` and ``length`` instead accept a fraction of the total arc length.
+    ``length_at_spline_parameter`` integrates up to a spline parameter.
 
     Lengths are computed by numerical integration. Conversion from arc length
     to spline parameter uses a sampled lookup table with linear interpolation,
@@ -55,7 +60,9 @@ class BezierSpline(Curve):
         width: float = DEFAULT_LINE_WIDTH,
         bias: float = 0.0,
         name: str = "BezierSpline",
-        **kwargs,
+        *,
+        num_lookup_pts: int = NUM_PARAM_LOOKUP_PTS,
+        **kwargs: Any,
     ) -> None:
         """Initialise a spline with automatically positioned handles.
 
@@ -64,15 +71,14 @@ class BezierSpline(Curve):
             width: Width of the swept curve profile.
             bias: Lateral profile offset, as a fraction of the width.
             name: The name of the spline object.
-            **kwargs: Additional arguments for the Curve base class. The
-                ``num_lookup_pts`` argument controls the number of uniformly
-                spaced samples in the arc-length lookup table.
+            num_lookup_pts: Number of uniformly spaced samples in the arc-length lookup table.
+            **kwargs: Additional arguments for the Curve base class.
         """
         self._spline_params: npt.NDArray[np.float64] | None = None
         self._length_params: npt.NDArray[np.float64] | None = None
-        self._cumu_bzr_lens: array | None = None
-        self._num_lookup_pts = kwargs.pop("num_lookup_pts", NUM_PARAM_LOOKUP_PTS)
-        self._length_geometry = None
+        self._cumu_bzr_lens: array[float] | None = None
+        self._num_lookup_pts: int = num_lookup_pts
+        self._length_geometry: _SplineGeometry | None = None
 
         # Create a new curve object
         curve_data = bpy.data.curves.new(name=name, type="CURVE")
@@ -92,7 +98,7 @@ class BezierSpline(Curve):
             bpt.handle_left_type = "AUTO"
             bpt.handle_right_type = "AUTO"
 
-        # Create a new object with the curve data and initialise base class (can only be done at this stage
+        # Create a new object with curve data and initialise the base class (only possible at this stage
         # because length must be computable).
         bl_obj = add_object(name, curve_data)
         super().__init__(bl_object=bl_obj, width=width, bias=bias, name=name, **kwargs)
@@ -141,9 +147,9 @@ class BezierSpline(Curve):
                 c._update_profile_uv(width, is_start=c is self.attachment_0, shared_material=shared)
 
         self._update_profile_attachments()
-        from .curve_containment import _update_containment
+        from .curve_containment import update_containment
 
-        _update_containment(self)
+        update_containment(self)
         return self
 
     def set_bias(self, bias: float) -> BezierSpline:
@@ -164,9 +170,9 @@ class BezierSpline(Curve):
                 c.set_bias(bias)
 
         self._update_profile_attachments()
-        from .curve_containment import _update_containment
+        from .curve_containment import update_containment
 
-        _update_containment(self)
+        update_containment(self)
         return self
 
     def _update_profile_offset(self) -> None:
@@ -186,16 +192,16 @@ class BezierSpline(Curve):
         # If there is an end attachment, update its location and orientation.
         self._update_attachments()
 
-    def point(self, param: float) -> Vector:
+    def point(self, len_frac: float) -> Vector:
         """Evaluate the spline at an approximate arc-length fraction.
 
         Args:
-            param: Fraction of total arc length in [0, 1].
+            len_frac: Fraction of total arc length in [0, 1].
 
         Returns:
             Position in the spline's local coordinates.
         """
-        bzr_param, bzr_index = self._bezier_curve_info(param)
+        bzr_param, bzr_index = self._bezier_curve_info(len_frac)
         p0, h0, h1, p1 = self._control_points(bzr_index)
 
         t = bzr_param
@@ -207,26 +213,26 @@ class BezierSpline(Curve):
 
         return _t_cb * p0 + 3 * _t_sq * t * h0 + 3 * _t * t_sq * h1 + t_cb * p1
 
-    def tangent(self, param: float, normalise: bool = False) -> Vector:
+    def tangent(self, len_frac: float, normalise: bool = False) -> Vector:
         """Evaluate the segment derivative at an approximate arc-length fraction.
 
         Args:
-            param: Fraction of total arc length in [0, 1].
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to return a unit direction.
 
         Returns:
             Tangent in local coordinates; if not normalised, its magnitude is
             with respect to the segment's Bezier parameter.
         """
-        bzr_param, bzr_index = self._bezier_curve_info(param, is_len_fraction=True)
+        bzr_param, bzr_index = self._bezier_curve_info(len_frac, is_len_fraction=True)
         tangent = self._bezier_tangent(bzr_index, bzr_param)
         return tangent.normalized() if normalise else tangent
 
-    def normal(self, param: float, normalise: bool = False) -> Vector:
+    def normal(self, len_frac: float, normalise: bool = False) -> Vector:
         """Rotate the tangent in the XY plane to obtain a 2D normal.
 
         Args:
-            param: Fraction of total arc length in [0, 1].
+            len_frac: Fraction of total arc length in [0, 1].
             normalise: Whether to normalise the tangent before rotation.
 
         Returns:
@@ -237,23 +243,38 @@ class BezierSpline(Curve):
         """
         if self.object.data.dimensions != "2D":
             raise ValueError("Normal can currently only be computed for 2D splines.")
-        tang = self.tangent(param, normalise)
+        tang = self.tangent(len_frac, normalise)
         return Vector((-tang.y, tang.x, tang.z))
 
-    def length(self, spl_param: float = 1.0) -> float:
+    def length(self, len_frac: float = 1.0) -> float:
+        """Return the arc length up to a fraction of the spline's total length.
+
+        Args:
+            len_frac: Fraction of total arc length in [0, 1].
+        """
+        assert 0.0 <= len_frac <= 1.0, f"Length fraction must be in range [0, 1]. Got: {len_frac:.3f}"
+        return len_frac * self._length
+
+    def length_at_spline_parameter(self, spline_param: float = 1.0) -> float:
         """Integrate arc length from the start to a spline parameter.
 
         Args:
-            spl_param: Spline parameter in [0, 1], distributed equally among
+            spline_param: Spline parameter in [0, 1], distributed equally among
                 segments rather than by their lengths.
 
         Returns:
             Arc length in local coordinate units.
+
+        Raises:
+            RuntimeError: If cumulative spline lengths have not been computed.
         """
-        bzr_param, bzr_index = self._bezier_curve_info(spl_param, is_len_fraction=False)
+        bzr_param, bzr_index = self._bezier_curve_info(spline_param, is_len_fraction=False)
         arc_len = self._bezier_length(bzr_index, bzr_param)
 
-        cumu_len = self._cumu_bzr_lens[bzr_index]
+        cumu_lens = self._cumu_bzr_lens
+        if cumu_lens is None:
+            raise RuntimeError("Cumulative spline lengths have not been computed.")
+        cumu_len = cumu_lens[bzr_index]
         assert cumu_len >= 0, "Cumulative length not yet computed."
 
         return cumu_len + arc_len
@@ -271,9 +292,7 @@ class BezierSpline(Curve):
 
     # Bezier geometry modifiers ---------------------------------------------------------------------------- #
 
-    def set_left_handle(
-        self, point_index: int, location: Vector | Iterable[float], relative: bool = True
-    ) -> BezierSpline:
+    def set_left_handle(self, point_index: int, location: VectorLike, relative: bool = True) -> BezierSpline:
         """Set an anchor's left handle position and switch its type to FREE.
 
         Args:
@@ -287,9 +306,7 @@ class BezierSpline(Curve):
         self._set_handle("LEFT", point_index, location, relative)
         return self
 
-    def set_right_handle(
-        self, point_index: int, location: Vector | Iterable[float], relative: bool = True
-    ) -> BezierSpline:
+    def set_right_handle(self, point_index: int, location: VectorLike, relative: bool = True) -> BezierSpline:
         """Set an anchor's right handle position and switch its type to FREE.
 
         Args:
@@ -382,32 +399,26 @@ class BezierSpline(Curve):
         Args:
             name: The new name.
         """
-        Curve.name.fset(self, name)
+        Curve.name.__set__(self, name)
         profile = self.object.data.bevel_object if self.object.data is not None else None
         if profile is not None:
             profile.name = f"{name}_profile"
 
-    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> BezierSpline:
-        """Copy the spline and its Blender bevel profile.
-
-        Args:
-            memo: Dictionary tracking objects already copied.
-
-        Returns:
-            A deep copy of this spline.
-        """
-        if memo is None:
-            memo = {}
-        new_copy = super().__deepcopy__(memo)
-        new_bl_obj = new_copy.object
-        new_bl_obj.data.bevel_object = deepcopy_object(self.object.data.bevel_object, memo=memo)
-        new_bl_obj.data.bevel_object.parent = new_bl_obj
-        from .curve_containment import _retarget_profile
-
-        _retarget_profile(new_bl_obj)
-        return new_copy
-
     # Private methods -------------------------------------------------------------------------------------- #
+
+    def _copy_blender_object(self, memo: dict[int, Any]) -> bpy.types.Object:
+        new_bl_obj = super()._copy_blender_object(memo)
+        profile = self.object.data.bevel_object
+        if profile is not None:
+            copied_profile = deepcopy_object(profile, memo=memo)
+            if copied_profile is None:
+                raise RuntimeError("Could not copy the spline's bevel profile.")
+            new_bl_obj.data.bevel_object = copied_profile
+            copied_profile.parent = new_bl_obj
+        from .curve_containment import retarget_containment_profile
+
+        retarget_containment_profile(new_bl_obj)
+        return new_bl_obj
 
     def _control_points(self, bzr_index: int) -> tuple[Vector, Vector, Vector, Vector]:
         """Return the two anchors and intervening handles of a segment.
@@ -428,7 +439,7 @@ class BezierSpline(Curve):
 
         return p0, h0, h1, p1
 
-    def _spline_points(self) -> bpy.types.bpy_prop_collection:
+    def _spline_points(self) -> Sequence[bpy.types.BezierSplinePoint]:
         """Return the Blender spline's Bezier point collection.
 
         Returns:
@@ -491,7 +502,7 @@ class BezierSpline(Curve):
         self,
         side: str,
         point_index: int,
-        location: Vector | Iterable[float],
+        location: VectorLike,
         relative: bool = True,
         *,
         update_length: bool = True,
@@ -603,10 +614,13 @@ class BezierSpline(Curve):
             The component tuples of the vector coefficients a, b and c.
         """
         p0, h0, h1, p1 = (tuple(p) for p in self._control_points(bzr_index))
-        a = tuple(3 * (h0[i] - p0[i]) for i in range(3))
-        b = tuple(6 * (p0[i] - 2 * h0[i] + h1[i]) for i in range(3))
-        c = tuple(3 * (-p0[i] + 3 * h0[i] - 3 * h1[i] + p1[i]) for i in range(3))
-        return a, b, c
+        ax, ay, az = (3 * (handle - start) for start, handle in zip(p0, h0, strict=True))
+        bx, by, bz = (6 * (start - 2 * first + second) for start, first, second in zip(p0, h0, h1, strict=True))
+        cx, cy, cz = (
+            3 * (-start + 3 * first - 3 * second + end)
+            for start, first, second, end in zip(p0, h0, h1, p1, strict=True)
+        )
+        return (ax, ay, az), (bx, by, bz), (cx, cy, cz)
 
     def _bezier_tangent(self, bzr_index: int, param: float) -> Vector:
         """Evaluate a segment's derivative with respect to its local parameter.
@@ -694,12 +708,17 @@ class BezierSpline(Curve):
 
         Raises:
             Exception: If the arc length is out of bounds.
+            RuntimeError: If spline parameter lookup tables were not initialized.
         """
         if not (0 <= s <= self._length):
             raise Exception("The length parameter is out of bounds.")
         if self._length_params is None:
             self._map_u_to_s()
-        return float(np.interp(s, self._length_params, self._spline_params))
+        length_params = self._length_params
+        spline_params = self._spline_params
+        if length_params is None or spline_params is None:
+            raise RuntimeError("Spline parameter lookup tables were not initialized.")
+        return float(np.interp(s, length_params, spline_params))
 
     def _dimension(self) -> int:
         """Return the dimensionality of the Blender curve data.
@@ -713,14 +732,21 @@ class BezierSpline(Curve):
         """Refresh cached lengths after geometry changes and invalidate the lookup table."""
         points = self._spline_points()
         # A parent chain can request an update after direct Blender-side edits.
-        geometry = tuple((tuple(p.co), tuple(p.handle_left), tuple(p.handle_right)) for p in points)
+        geometry: _SplineGeometry = tuple(
+            (
+                (p.co.x, p.co.y, p.co.z),
+                (p.handle_left.x, p.handle_left.y, p.handle_left.z),
+                (p.handle_right.x, p.handle_right.y, p.handle_right.z),
+            )
+            for p in points
+        )
         if geometry == self._length_geometry:
             return
 
         if self._length_geometry is not None:
-            from .curve_containment import _invalidate_containment
+            from .curve_containment import invalidate_containment
 
-            _invalidate_containment(self)
+            invalidate_containment(self)
         self._length_geometry = None
         self._spline_params = None
         self._length_params = None
@@ -732,5 +758,6 @@ class BezierSpline(Curve):
         for i in range(1, n_bezier):
             cumu_lens[i] = cumu_lens[i - 1] + self._bezier_length(i - 1)
 
-        super()._update_length()
+        self._length = self.length_at_spline_parameter()
+        self._length_inverse = reciprocal(self._length)
         self._length_geometry = geometry

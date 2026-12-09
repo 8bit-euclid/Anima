@@ -62,6 +62,10 @@ class TestStaggerWindows:
     def test_no_items(self):
         assert stagger_windows(0, 0.5) == []
 
+    def test_rounding_does_not_push_last_window_past_one(self):
+        windows = stagger_windows(37, 0.17121409257685882)
+        assert windows[-1][1] == 1.0
+
     @pytest.mark.parametrize("count", COUNTS)
     @pytest.mark.parametrize("lag", LAGS)
     def test_span_zero_to_one(self, count, lag):
@@ -145,6 +149,11 @@ class TestOrderings:
     def test_by_distance_with_position_function(self):
         items = [(0, 4), (0, -1), (0, 2)]
         assert by_distance((0, 0), position=lambda item: item)(items) == [1, 2, 0]
+
+    @pytest.mark.parametrize(("point", "location"), [((0, 0), (1, 2, 3)), ((0, 0, 0), (1, 2))])
+    def test_by_distance_rejects_mismatched_position_dimensions(self, point, location):
+        with pytest.raises(ValueError):
+            by_distance(point)([SimpleNamespace(location=location)])
 
     def test_shuffled_is_a_repeatable_permutation(self):
         items = list(range(20))

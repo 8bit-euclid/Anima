@@ -1,5 +1,6 @@
 import functools
 from pathlib import Path
+from typing import Any
 
 import bpy
 
@@ -16,7 +17,8 @@ class BlenderProcess:
     """Main facade class that coordinates all Blender operations."""
 
     def __init__(self, headless: bool = False):
-        """
+        """Initialise Blender and its process monitors.
+
         Args:
             headless (bool): Run Blender in the background without a UI, e.g. for renders. Disables the socket
                 configuration, window focusing and hotkeys, which all need the interactive UI.
@@ -85,7 +87,7 @@ class BlenderProcess:
         self._input_monitor._reload_main()
         return self
 
-    def quit(self):
+    def quit(self) -> None:
         """Quit Blender gracefully."""
         self._input_monitor.quit_blender()
 
@@ -108,6 +110,7 @@ def get_blender_root_path() -> Path:
 
     Raises:
         FileNotFoundError: If Blender path does not exist.
+        ValueError: If the install directory or version is missing from the project configuration.
     """
     bl_config = get_blender_config()
     install_dir = bl_config.get("install-dir")
@@ -209,6 +212,9 @@ def blender_version(major_minor: bool = False) -> str:
 
     Returns:
         str: The Blender version (e.g., "4.5.1" or "4.5").
+
+    Raises:
+        ValueError: If the Blender version is missing from the project configuration.
     """
     bl_config = get_blender_config()
     version = bl_config.get("version")
@@ -219,8 +225,9 @@ def blender_version(major_minor: bool = False) -> str:
     return version
 
 
-def _get_viewport_override() -> dict | None:
+def _get_viewport_override() -> dict[str, Any] | None:
     """Find the 3D viewport and build a context override for it.
+
     Returns:
         dict | None: Context override for the 3D viewport, or None if no viewport was found.
     """
@@ -238,7 +245,7 @@ def _get_viewport_override() -> dict | None:
     return None
 
 
-def capture_viewport_state() -> dict | None:
+def capture_viewport_state() -> dict[str, Any] | None:
     """Snapshot the 3D viewport's view so it can be restored after a reload.
 
     Returns:
@@ -256,7 +263,7 @@ def capture_viewport_state() -> dict | None:
     }
 
 
-def restore_viewport_state(state: dict) -> None:
+def restore_viewport_state(state: dict[str, Any]) -> None:
     """Apply a view state captured by `capture_viewport_state`.
 
     Args:
@@ -274,7 +281,7 @@ def restore_viewport_state(state: dict) -> None:
     logger.debug("Restored the previous 3D viewport view")
 
 
-def configure_blender_viewport():
+def configure_blender_viewport() -> None:
     """Configure the Blender 3D viewport to top view."""
     override = _get_viewport_override()
     if override is None:
@@ -301,8 +308,9 @@ def set_viewport_shading(shading: str = "MATERIAL") -> None:
     override["space_data"].shading.type = shading
 
 
-def frame_scene_in_viewport(zoom_delta: float = 0):
+def frame_scene_in_viewport(zoom_delta: float = 0) -> None:
     """Zoom the 3D viewport so that all visible scene objects fit in view.
+
     Args:
         zoom_delta (float): Extra zoom steps applied after framing. Negative zooms
             out, positive zooms in; each step scales the view by 20%. Applied by
@@ -332,7 +340,7 @@ def frame_scene_in_viewport(zoom_delta: float = 0):
         prefs.smooth_view = smooth_view
 
 
-def configure_blender_panes(sidebar_frac: float = 0.18, properties_height: int = 0):
+def configure_blender_panes(sidebar_frac: float = 0.18, properties_height: int = 0) -> None:
     """Arrange the right-hand outliner/properties column.
 
     Moves area edges to reach an absolute target layout, so calling this repeatedly

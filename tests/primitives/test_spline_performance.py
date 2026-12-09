@@ -42,7 +42,50 @@ def reference_length(curve, index, end):
 def test_arc_length_matches_reference(start, end, handles):
     curve = BezierCurve(start, end, control_pts=handles)
     for t in (0, 0.1, 0.5, 0.9, 1):
-        assert curve.length(t) == pytest.approx(reference_length(curve, 0, t), rel=2e-6, abs=1e-8)
+        assert curve.length_at_spline_parameter(t) == pytest.approx(reference_length(curve, 0, t), rel=2e-6, abs=1e-8)
+
+
+def test_length_fraction_matches_across_spline_chain_and_dashed_curve():
+    spline = BezierSpline([(0, 0), (1, 0), (5, 0)])
+    for index in range(3):
+        spline.set_both_handle_types(index, "VECTOR")
+    chain = CurveChain([spline], create_joints=False)
+    dashed = chain.make_dashed(dash_len=1, gap_len=1)
+
+    for curve in (spline, chain, dashed):
+        assert curve.length(0.5) == pytest.approx(2.5)
+        assert curve.length(len_frac=0.5) == pytest.approx(2.5)
+        assert tuple(curve.point(len_frac=0.5)) == pytest.approx((2.5, 0, 0))
+        for method in (curve.tangent, curve.normal, curve.binormal):
+            assert tuple(method(len_frac=0.5)) == pytest.approx(tuple(method(0.5)))
+        assert curve.length(0) == 0
+        assert curve.length() == pytest.approx(5)
+        for invalid in (-0.1, 1.1, float("nan")):
+            with pytest.raises(AssertionError):
+                curve.length(invalid)
+    assert spline.length_at_spline_parameter(spline_param=0.5) == pytest.approx(1)
+    assert spline.length_at_spline_parameter(0) == 0
+    assert spline.length_at_spline_parameter(1) == pytest.approx(5)
+    for invalid in (-0.1, 1.1, float("nan")):
+        with pytest.raises(AssertionError):
+            spline.length_at_spline_parameter(invalid)
+
+
+def test_zero_length_spline_length_fraction():
+    spline = BezierSpline([(0, 0), (0, 0)])
+    assert spline.length(0.5) == 0
+    assert spline.length_at_spline_parameter(0.5) == 0
+
+
+def test_joint_length_uses_arc_length_fraction():
+    curves = [Segment((0, 0), (1, 0)), Segment((1, 0), (1, 2))]
+    chain = CurveChain(curves, width=0.2, create_joints=True)
+    joint = chain._joints[0]
+    assert joint.length() > 0
+    assert joint.length(0.5) == pytest.approx(0.5 * joint.length())
+    assert joint.length(len_frac=0.5) == pytest.approx(joint.length(0.5))
+    for method in (joint.point, joint.tangent, joint.normal, joint.binormal):
+        assert tuple(method(len_frac=0.5)) == pytest.approx(tuple(method(0.5)))
 
 
 def test_constructor_batches_control_point_length_update(monkeypatch):

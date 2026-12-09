@@ -9,6 +9,7 @@ from anima.diagnostics import logger
 from anima.utils.socket.common import (
     QUEUE_FULL,
     QUEUED,
+    STOPPED,
     TCP_HOST,
     TCP_PORT,
     receive_data,
@@ -20,7 +21,7 @@ class BlenderSocketServer:
 
     Instantiate this class within the Blender subprocess to accept Python code or callable objects from external clients. The commands are then queued for execution in Blender's main thread. Handles socket communication and command queuing to ensure thread-safe execution of commands received from the socket client.
 
-    attributes:
+    Attributes:
         _execution_queue (queue.Queue): Queue for commands to be executed on the main thread.
         _thread (threading.Thread | None): Background thread for listening to socket connections.
     methods:
@@ -29,10 +30,11 @@ class BlenderSocketServer:
     """
 
     _instance = None
-    _server_thread = None
+    _server_thread: threading.Thread | None = None
     _is_running = False
 
     def __new__(cls):
+        """Return the shared server instance."""
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
@@ -41,7 +43,7 @@ class BlenderSocketServer:
         # Single queue for all commands (CALL,CODE) to be executed on main thread
         self._command_queue: queue.Queue[bytes] = queue.Queue(maxsize=10)
 
-    def start(self):
+    def start(self) -> None:
         """Start the socket server and register the command processing timer."""
         if self._is_running:
             logger.info("Socket server already running, skipping start")
@@ -59,13 +61,16 @@ class BlenderSocketServer:
 
         logger.info(f"Blender socket server started on {TCP_HOST}:{TCP_PORT}")
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the socket server and cleanup."""
         if self._is_running:
             process_cmds = self._execute_queued_commands
             if bpy.app.timers.is_registered(process_cmds):
                 bpy.app.timers.unregister(process_cmds)
-            self._server_thread.join(timeout=1.0)  # Wait for thread to finish
+            server_thread = self._server_thread
+            if server_thread is None:
+                raise RuntimeError("Socket server thread was not started.")
+            server_thread.join(timeout=1.0)
             self._is_running = False
             logger.info("Socket server stopped")
 
@@ -85,6 +90,7 @@ class BlenderSocketServer:
     @staticmethod
     def _create_server_socket() -> socket.socket:
         """Create and configure the server socket.
+
         Returns:
             socket.socket: Configured server socket ready to accept connections.
         """
@@ -98,6 +104,7 @@ class BlenderSocketServer:
 
     def _run_server_loop(self, sock: socket.socket):
         """Run the main server loop accepting client connections.
+
         Args:
             sock: Configured server socket to accept connections
         """
@@ -114,11 +121,13 @@ class BlenderSocketServer:
             except Exception as e:
                 logger.error(f"Unexpected error in socket server: {e}")
 
-    def _handle_connection(self, stub: socket.socket, addr: tuple) -> bool:
+    def _handle_connection(self, stub: socket.socket, addr: tuple[str, int]) -> bool:
         """Handle a single client connection.
+
         Args:
             stub: Client socket connection
             addr: Client address tuple (host, port)
+
         Returns:
             bool: False if stop signal received, True otherwise
         """
@@ -135,10 +144,12 @@ class BlenderSocketServer:
 
     def _handle_request(self, data: bytes, stub: socket.socket, addr_str: str) -> bool:
         """Handle a request received from the client.
+
         Args:
             data: Raw data received from client
             stub: Client socket stub for sending response
             addr_str: Client address string for logging
+
         Returns:
             bool: False if stop signal received, True otherwise
         """
@@ -150,6 +161,7 @@ class BlenderSocketServer:
 
         if data == b"STOP":
             logger.info("Shutting down socket server")
+            stub.sendall(STOPPED.encode())
             return False
         elif self._queue_command(data, stub):
             logger.info("Command queued successfully")
@@ -158,9 +170,11 @@ class BlenderSocketServer:
 
     def _queue_command(self, command: bytes, client_stub: socket.socket) -> bool:
         """Queue a command for main thread execution.
+
         Args:
             command (bytes): The command to queue, expected as bytes "TYPE: DATA".
-            socket_stub (socket.socket): Socket to send response back to the client.
+            client_stub (socket.socket): Socket to send response back to the client.
+
         Returns:
             bool: True if the command was queued successfully, False otherwise.
         """
@@ -199,8 +213,12 @@ class BlenderSocketServer:
     @staticmethod
     def _execute_command(command: bytes):
         """Execute a command on the main thread.
+
         Args:
             command (bytes): The command to execute, expected as raw bytes.
+
+        Raises:
+            TypeError: If the deserialized command is not callable.
         """
         try:
             if not isinstance(command, bytes):
@@ -209,6 +227,8 @@ class BlenderSocketServer:
 
             # Unpickle and execute the callable
             func = dill.loads(command)
+            if not callable(func):
+                raise TypeError("Socket command must deserialize to a callable.")
             logger.debug(f"Executing callable: {func}")
             result = func()
             logger.debug(f"Callable returned: {result}")

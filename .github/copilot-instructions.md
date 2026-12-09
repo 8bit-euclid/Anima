@@ -41,7 +41,7 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 
 - Run tests with `uv run pytest`, not system `pytest`. Run one file with `uv run pytest path/to/test_file.py`.
 - Visual tests are excluded from the default test run.
-- Before reporting work complete, run `make format`, `make lint` (ruff), and `make test`.
+- Before reporting work complete, run `make format`, `make lint` (ruff), `make type-check`, and `make test`, unless it is obvious that the changes do not affect formatting, linting, type checking, or tests.
 - Add or update tests for new behavior and bug fixes. A bug fix needs a regression test that fails without the fix.
 - Test observable behavior, not implementation details. Mock only external boundaries, such as `bpy`, `easybpy` (imported as `ebpy`), and LaTeX or subprocess calls. Do not mock internal collaborators.
 - Keep tests deterministic and independent of each other.
@@ -54,14 +54,16 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 - Document public classes and functions when their behavior is not self-evident. Keep trivial private helpers and straightforward test methods concise; do not add boilerplate sections.
 - Include only sections that add useful information. Describe behavior, side effects, constraints, units, and meaningful exceptions; do not repeat type annotations or defaults from the signature unless needed to clarify behavior.
 - Keep documented names and behavior accurate to the implementation. Do not invent exceptions, guarantees, or examples.
-- Use American English spelling (e.g., `color`, `behavior`) and consistent punctuation.
+- Use British English spelling throughout documentation, including docstrings (e.g., `colour`, `behaviour`, `normalise`), and consistent punctuation.
 
 ## Python Type Hints
 
 - Annotate function parameters and return values when their contracts can be verified; keep existing annotations accurate when changing behavior.
 - Use Python 3.13 syntax (the project requires `>=3.13,<3.14`): built-in generics such as `list[int]` and `X | None` for nullable values.
 - Reflect accepted inputs and actual return values; avoid guessing, unnecessary `Any`, casts, or suppressions.
-- No type checker is configured. After changing annotations, check relevant callers by inspection.
+- Prefer precise `pyright: ignore[report...]` directives only when a diagnostic is a false positive or cannot be resolved safely; do not use blanket `type: ignore` comments. Keep `Any` for genuinely dynamic contracts or external API boundaries, not to bypass type checking.
+- Pyright runs in strict mode on the source files listed in `pyproject.toml`; run `make type-check`. Its scope does
+  not yet cover the whole codebase, so inspect relevant callers when changing annotations elsewhere.
 
 ## Commit Messages
 

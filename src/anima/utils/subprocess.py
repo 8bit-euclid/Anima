@@ -18,10 +18,11 @@ class SubprocessManager:
             headless (bool): Run Blender without a UI (`--background`), exiting with a non-zero code if the script fails.
         """
         self._headless = headless
-        self._subprocess: subprocess.Popen | None = None
+        self._subprocess: subprocess.Popen[str] | None = None
 
     def start(self) -> bool:
         """Start a new Blender process.
+
         Returns:
             bool: True if the subprocess was started successfully, False otherwise.
         """
@@ -44,7 +45,7 @@ class SubprocessManager:
 
             logger.info(f"Starting Blender from: {bl_path}")
             logger.info(f"Running main script from: {script_path}")
-            self._subprocess = subprocess.Popen(
+            process = subprocess.Popen(
                 [
                     str(bl_path),
                     *(["--background", "--python-exit-code", "1"] if self._headless else ["--window-maximized"]),
@@ -61,8 +62,9 @@ class SubprocessManager:
                 start_new_session=True,  # isolate Blender from parent
                 env=env,  # so any script, in or out of this repo, can `import anima`
             )
+            self._subprocess = process
 
-            logger.info(f"Blender started (pid: {self.subprocess.pid})")
+            logger.info(f"Blender started (pid: {process.pid})")
             return True
 
         except Exception as e:
@@ -72,6 +74,7 @@ class SubprocessManager:
 
     def running(self) -> bool:
         """Check if process is running.
+
         Returns:
             bool: True if the subprocess is running, False otherwise.
         """
@@ -95,8 +98,9 @@ class SubprocessManager:
                 self._subprocess = None
 
     @property
-    def subprocess(self) -> subprocess.Popen | None:
+    def subprocess(self) -> subprocess.Popen[str] | None:
         """Get the current process.
+
         Returns:
             subprocess.Popen | None: The current subprocess if running, None otherwise.
         """
