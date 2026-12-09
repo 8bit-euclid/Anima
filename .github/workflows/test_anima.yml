@@ -74,4 +74,4 @@ jobs:
       if: steps.cache-deps.outputs.cache-hit != 'true'
       run: make install-debug
     - name: Run tests
-      run: make test
+      run: make test-coverage

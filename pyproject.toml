@@ -59,6 +59,12 @@ addopts = [
     "--ignore=tests/visual_tests/",
 ]
 
+[tool.coverage.run]
+omit = ["src/anima/globals/easybpy.py"]
+
+[tool.coverage.report]
+fail_under = 80
+
 [tool.pyright]
 include = ["src"]
 exclude = ["src/anima/.ideas", "src/anima/globals/easybpy.py"]
