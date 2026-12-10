@@ -41,7 +41,8 @@ Be as brief as possible, but as detailed as necessary. Never sacrifice completen
 
 - Run tests with `uv run pytest`, not system `pytest`. Run one file with `uv run pytest path/to/test_file.py`.
 - Visual tests are excluded from the default test run.
-- Before reporting work complete, run `make format`, `make lint` (ruff), `make type-check`, and `make test`, unless it is obvious that the changes do not affect formatting, linting, type checking, or tests.
+- Before reporting work complete, run `make format`, `make lint` (ruff), and `make type-check`, unless it is obvious that the changes do not affect formatting, linting, or type checking.
+- Run the smallest relevant test selection first. Run `make test` only when changes have broad or uncertain impact, targeted tests indicate a wider issue, or the user requests it. Report which tests ran.
 - Add or update tests for new behavior and bug fixes. A bug fix needs a regression test that fails without the fix.
 - Test observable behavior, not implementation details. Mock only external boundaries, such as `bpy`, `easybpy` (imported as `ebpy`), and LaTeX or subprocess calls. Do not mock internal collaborators.
 - Keep tests deterministic and independent of each other.

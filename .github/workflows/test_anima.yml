@@ -7,7 +7,6 @@ env:
 on:
   push:
     branches: ["**", "!coverage-badge"]
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -73,7 +72,6 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-python-${{ env.PYTHON_VERSION }}-
     - name: Install the anima package in debug mode
-      if: steps.cache-deps.outputs.cache-hit != 'true'
       run: make install-debug
     - name: Run tests
       run: make test-coverage
