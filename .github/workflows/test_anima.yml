@@ -7,7 +7,6 @@ env:
 on:
   push:
     branches: ["**", "!coverage-badge"]
-  pull_request:
   workflow_dispatch:
 
 jobs:
