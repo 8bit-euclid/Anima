@@ -50,6 +50,22 @@ def test_closed_curve_morph(duration: timedelta) -> None:
     Scheduler().add(effect, duration, name="ClosedCurveMorph", with_previous=True)
 
 
+def test_multistep_curve_morph(duration: timedelta) -> None:
+    """Morph two open paths with fixed endpoints via a certified route."""
+    source_points = [(0, 0), (-2, 2), (0, -4), (4, 0)]
+    destination_points = [(0, 0), (3, 1), (-2, -2), (4, 0)]
+
+    def path(points: list[tuple[int, int]]) -> CurveChain:
+        return CurveChain([Segment(a, b) for a, b in zip(points, points[1:])], width=0.08, create_joints=False)
+
+    source, destination = path(source_points), path(destination_points)
+    effect = CurveMorph(source, destination)
+    effect.target.set_palette_color("byrne_euclid", "blue1")
+    source.hide()
+    destination.hide()
+    Scheduler().add(effect, duration, name="MultistepCurveMorph", with_previous=True)
+
+
 def test_bezier_splines(duration: timedelta, color: str | None = None):
     root = Group(name="BezierSplines")
     bspline = BezierSpline([(0, 0), (3, 1), (7, -1)])

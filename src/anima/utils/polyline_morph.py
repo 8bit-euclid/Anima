@@ -25,6 +25,14 @@ def _interpolate_points(points: tuple[Point, ...], parameter: Fraction) -> Point
     )
 
 
+def _validate_polylines(source: tuple[Point, ...], destination: tuple[Point, ...], *, closed: bool) -> None:
+    for points in (source, destination):
+        if len(points) < (3 if closed else 2) or any(not math.isfinite(value) for point in points for value in point):
+            raise ValueError("A polyline has too few finite points.")
+        if closed and points[0] == points[-1]:
+            raise ValueError("Closed polylines must not repeat their first vertex.")
+
+
 def correspond_polylines(
     source: tuple[Point, ...], destination: tuple[Point, ...], *, closed: bool = False
 ) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
@@ -45,11 +53,7 @@ def correspond_polylines(
     Raises:
         ValueError: If either polyline has too few finite points.
     """
-    for points in (source, destination):
-        if len(points) < (3 if closed else 2) or any(not math.isfinite(value) for point in points for value in point):
-            raise ValueError("A polyline has too few finite points.")
-        if closed and points[0] == points[-1]:
-            raise ValueError("Closed polylines must not repeat their first vertex.")
+    _validate_polylines(source, destination, closed=closed)
     if closed:
         source += (source[0],)
         destination += (destination[0],)
@@ -59,6 +63,45 @@ def correspond_polylines(
         tuple(_interpolate_points(destination, parameter) for parameter in parameters),
     )
     return (result[0][:-1], result[1][:-1]) if closed else result
+
+
+def correspond_closed_polylines(
+    source: tuple[Point, ...], destination: tuple[Point, ...], phase: Fraction
+) -> tuple[tuple[Point, ...], tuple[Point, ...], float]:
+    """Correspond closed polylines at a destination phase and measure their displacement.
+
+    The phase is measured in equal destination-edge intervals. The score is
+    the integral of squared displacement over the shared parameter interval.
+
+    Args:
+        source: Source vertices without a repeated closing vertex.
+        destination: Destination vertices without a repeated closing vertex.
+        phase: Offset around the destination, measured in complete turns.
+
+    Returns:
+        Corresponding source and destination vertices, and their displacement score.
+
+    Raises:
+        ValueError: If either polyline has too few finite points or repeats its first vertex.
+    """
+    _validate_polylines(source, destination, closed=True)
+    phase %= 1
+    source_count, destination_count = len(source), len(destination)
+    parameters = sorted(
+        {Fraction(i, source_count) for i in range(source_count)}
+        | {(Fraction(i, destination_count) - phase) % 1 for i in range(destination_count)}
+    )
+    source_closed, destination_closed = source + (source[0],), destination + (destination[0],)
+    a = tuple(_interpolate_points(source_closed, t) for t in parameters)
+    b = tuple(_interpolate_points(destination_closed, (t + phase) % 1) for t in parameters)
+    score = 0.0
+    for i, t in enumerate(parameters):
+        j = (i + 1) % len(parameters)
+        end = parameters[i + 1] if i + 1 < len(parameters) else Fraction(1)
+        d0 = (a[i][0] - b[i][0], a[i][1] - b[i][1])
+        d1 = (a[j][0] - b[j][0], a[j][1] - b[j][1])
+        score += float(end - t) * sum(x * x + x * y + y * y for x, y in zip(d0, d1)) / 3
+    return a, b, score
 
 
 def _at(motion: _Motion, time: Fraction) -> _RationalPoint:

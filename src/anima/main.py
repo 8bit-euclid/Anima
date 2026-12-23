@@ -13,15 +13,11 @@ for path in paths_to_add:
         sys.path.insert(0, path)
 
 # Now import modules as usual
-from tests.visual_tests.test_curves import (
-    test_bezier_splines,
-    test_curve_joints,
-    test_curve_loop,
-    test_dashed_curves,
-)
-from tests.visual_tests.test_latex import test_text_to_glyphs
-from tests.visual_tests.test_reveals import test_curves_reveal, test_latex_write_on
+from tests.visual_tests.test_curve_morph_examples import test_curve_morph_examples
 
+# from tests.visual_tests.test_curves import test_bezier_splines, test_curve_joints, test_curve_loop, test_dashed_curves
+# from tests.visual_tests.test_latex import test_text_to_glyphs
+# from tests.visual_tests.test_reveals import test_curves_reveal, test_latex_write_on
 from anima.animation.timeline import as_timedelta
 from anima.runtime import run_lesson
 from anima.scene.background import DEFAULT_BACKGROUND_TEXTURE_DIR, create_background
@@ -48,14 +44,15 @@ def build_scene(start_time: str, end_time: str) -> None:
     create_background(DEFAULT_BACKGROUND_TEXTURE_DIR)
     configure_lighting()
 
-    half = duration / 2
-    test_bezier_splines(half, color="red1")
-    test_curve_joints(half, color="yellow1")
-    test_curve_loop(half, color="blue1")
-    test_dashed_curves(half, color="blue1")
-    test_curves_reveal(half)
-    test_text_to_glyphs()
-    test_latex_write_on(half)
+    test_curve_morph_examples(duration)
+    # half = duration / 2
+    # test_bezier_splines(half, color="red1")
+    # test_curve_joints(half, color="yellow1")
+    # test_curve_loop(half, color="blue1")
+    # test_dashed_curves(half, color="blue1")
+    # test_curves_reveal(half)
+    # test_text_to_glyphs()
+    # test_latex_write_on(half)
     # test_semantic_parts()
 
     # To use create_raking_sun instead, remove the fixed sun created by configure_lighting first.

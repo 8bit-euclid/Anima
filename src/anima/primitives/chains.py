@@ -291,6 +291,8 @@ class CurveChain(Curve):
             if entity_len > 0:
                 source_len += local_len * visible_len / entity_len
             crv_param = clip(source_len * crv._length_inverse, 0, 1)
+            if param == 1.0 and idx == sz - 1 and entity_len > 0 and end_offset == 0:
+                crv_param = 1.0
         return crv, idx, crv_param
 
     def _update_length(self) -> None:

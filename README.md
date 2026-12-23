@@ -663,7 +663,7 @@ def draw(u):
 
 ### Morphing curves
 
-`CurveMorph` creates an independent result curve and animates a direct, certified polyline morph:
+`CurveMorph` creates an independent result curve and animates a certified polyline morph:
 
 ```python
 from anima.animation.curve_morph import CurveMorph
@@ -686,16 +686,33 @@ animated or custom materials, and other special geometry are rejected. Source ch
 and bias throughout; the source's planar transform must have uniform scale. The result copies its supported solid source
 material independently.
 
-For two loops, the result is an independent `CurveLoop`. The morph matches winding and tests destination seams in order
-of point displacement, accepting only a continuously certified direct motion. Winding or seam matching does not change
-the inputs. A valid pair may still be rejected if no direct candidate can be certified. Certification and seam
-matching can be costly for finely sampled loops.
+For two loops, the result is an independent `CurveLoop`. The morph matches winding and tries destination seams at
+vertices and at projected positions inside edges, ranking direct motions by integrated squared point displacement.
+The finite seam search does not guarantee minimum displacement or eliminate all apparent rotation. Correspondence
+uses equal parameter intervals for the input edges rather than arc length, so it can also depend on tessellation.
+Winding or seam matching does not change the inputs.
+
+If no direct motion can be certified, the fallback uses a restricted contraction-and-lifting construction for paths and
+cycles, independently certifying each linear step. For loops it tries vertex seams. It keeps matching open endpoints
+fixed. Each step is eased to a stop before the next, so a multi-step motion may pause and can pass through very narrow
+configurations.
+
+The fallback only tries vertices whose removal is valid in both drawings, using finitely many candidate positions; it
+does not implement the full preprocessing or generality of the planar graph morphing algorithm of
+[Angelini et al.](https://arxiv.org/abs/1402.4364). A valid pair can therefore still be rejected even when a safe route
+exists. Searching and certifying routes can be costly, especially for finely sampled curves.
 
 The `max_turning_angle` argument (radians, default 2 degrees) controls input flattening. This is not a distance or
 screen-space error bound. The mathematical polyline motion is checked over the entire progress interval, but sampling
-can miss input features and Blender's floating-point rendering or a thick stroke may differ from that centreline. A
-crossing, degenerate, unsupported or inconclusive direct morph raises an error instead of animating. Other safe routes
-are not yet computed.
+can miss input features and Blender's floating-point rendering or a thick stroke may differ from that centreline. An
+invalid, unsupported or inconclusive case raises an error instead of animating an uncertified motion. The guarantee
+does not prevent visible overlap of thick strokes, especially during narrow contractions.
+
+Positioning the inputs differently before creating a morph makes the result travel between their world-space positions
+while its shape changes. For an animated visual comparison of leaf-to-heart, landscape-to-city and circle-to-square
+morphs, select `test_curve_morph_examples` in `src/anima/main.py` and run `make run`, or render an MP4 preview with
+`make render PREVIEW=1 OUTPUT=out/curve-morphs.mp4`. Scene preparation can take time because it certifies the sampled
+curves.
 
 The scheduler samples each F-curve at the incoming frame before Blender evaluates properties, so changes appear in
 renders. `KeyframedProperty` is the low-level, frame-based building block exposing the driver Empty, F-curve, and

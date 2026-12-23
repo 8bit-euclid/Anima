@@ -90,13 +90,64 @@ def test_scheduler_can_seek_backwards():
         bpy.context.scene.frame_set(old_frame)
 
 
-def test_rejects_collapse_and_does_not_create_result():
+def test_direct_collapse_uses_a_non_degenerate_route():
     source = Segment((0, 0), (1, 0))
     destination = Segment((1, 0), (0, 0))
-    before = len(bpy.data.objects)
-    with pytest.raises(ValueError, match="zero-length"):
-        CurveMorph(source, destination)
-    assert len(bpy.data.objects) == before
+    effect = CurveMorph(source, destination)
+    effect.apply(0.5)
+    assert (effect.target.point(1) - effect.target.point(0)).length > 0
+    effect.apply(1)
+    assert tuple(effect.target.point(0)) == pytest.approx((1, 0, 0))
+    assert tuple(effect.target.point(1)) == pytest.approx((0, 0, 0))
+    effect.apply(0)
+    assert tuple(effect.target.point(0)) == pytest.approx((0, 0, 0))
+
+
+def test_multistep_route_keeps_endpoints_fixed_and_seeks_deterministically():
+    source_points = [(0, 0), (-2, 2), (0, -4), (4, 0)]
+    destination_points = [(0, 0), (3, 1), (-2, -2), (4, 0)]
+    source = CurveChain([Segment(a, b) for a, b in zip(source_points, source_points[1:])], create_joints=False)
+    destination = CurveChain(
+        [Segment(a, b) for a, b in zip(destination_points, destination_points[1:])], create_joints=False
+    )
+    effect = CurveMorph(source, destination)
+    samples = {}
+    for progress in (0, 1 / 3, 2 / 3, 1, 0.25, 0.75, 0.25):
+        effect.apply(progress)
+        assert tuple(effect.target.point(0)) == pytest.approx((0, 0, 0))
+        assert tuple(effect.target.point(1)) == pytest.approx((4, 0, 0))
+        points = tuple(tuple(point.co) for point in effect.target.object.data.splines[0].bezier_points)
+        if progress in samples:
+            assert points == samples[progress]
+        samples[progress] = points
+    assert tuple(point[:2] for point in samples[0]) == tuple(source_points)
+    assert tuple(point[:2] for point in samples[1]) == tuple(destination_points)
+    effect.apply(1 / 3 - 1e-5)
+    before = tuple(tuple(point.co) for point in effect.target.object.data.splines[0].bezier_points)
+    effect.apply(1 / 3 + 1e-5)
+    after = tuple(tuple(point.co) for point in effect.target.object.data.splines[0].bezier_points)
+    assert all(abs(a - b) < 1e-4 for p, q in zip(before, after) for a, b in zip(p, q))
+
+
+def test_scheduler_can_seek_across_multistep_route():
+    scheduler = Scheduler()
+    scheduler.reset()
+    old_frame = bpy.context.scene.frame_current
+    try:
+        effect = CurveMorph(Segment((0, 0), (1, 0)), Segment((1, 0), (0, 0)))
+        action = scheduler.add(effect, timedelta(seconds=1), preset=FCurvePreset.LINEAR)
+        positions = {}
+        for fraction in (0.25, 0.75, 0.25):
+            frame = round(action.start_frame + (action.stop_frame - action.start_frame) * fraction)
+            bpy.context.scene.frame_set(frame)
+            points = (tuple(effect.target.point(0)), tuple(effect.target.point(1)))
+            if frame in positions:
+                assert points == positions[frame]
+            positions[frame] = points
+        assert len(set(positions.values())) == 2
+    finally:
+        scheduler.reset()
+        bpy.context.scene.frame_set(old_frame)
 
 
 def test_rejects_unsupported_geometry():
@@ -203,6 +254,33 @@ def test_closed_loops_with_different_numbers_of_edges():
         assert effect.target.length() > 0
 
 
+@pytest.mark.parametrize(("radius", "source_y", "destination_y"), [(1, 0, 0), (1.6, 1, -1)])
+def test_closed_correspondence_can_start_inside_a_destination_edge(radius, source_y, destination_y):
+    diagonal = math.sqrt(0.5) * radius
+    source = _loop(
+        [
+            (radius, 0),
+            (diagonal, diagonal),
+            (0, radius),
+            (-diagonal, diagonal),
+            (-radius, 0),
+            (-diagonal, -diagonal),
+            (0, -radius),
+            (diagonal, -diagonal),
+        ]
+    )
+    destination = _loop([(radius, radius), (-radius, radius), (-radius, -radius), (radius, -radius)])
+    source.set_location(y=source_y)
+    destination.set_location(y=destination_y)
+    effect = CurveMorph(source, destination)
+    effect.apply(0.5)
+    points = effect.target.curves[0].object.data.splines[0].bezier_points
+    midpoint_y = (source_y + destination_y) / 2
+    assert any(
+        point.co.x == pytest.approx(radius) and point.co.y == pytest.approx(midpoint_y, abs=1e-6) for point in points
+    )
+
+
 def test_closed_scheduler_can_seek_backwards():
     scheduler = Scheduler()
     scheduler.reset()
@@ -229,17 +307,27 @@ def test_closed_scheduler_can_seek_backwards():
 def test_closed_inputs_reject_self_intersections():
     source = _loop([(-1, -3), (2, 3), (-3, 2), (-2, 4), (1, 4)])
     destination = _loop([(0, 0), (2, 0), (2, 2), (0, 2)])
+    before = len(bpy.data.objects)
     with pytest.raises(ValueError, match="intersect"):
         CurveMorph(source, destination)
-
-
-def test_closed_morph_rejects_when_no_seam_can_be_certified():
-    source = _loop([(-1, -1), (2, 4), (-4, -2), (3, -4), (4, -2)])
-    destination = _loop([(-2, 1), (1, 1), (-3, -2), (4, 3), (-4, 1)])
-    before = len(bpy.data.objects)
-    with pytest.raises(ValueError, match="any destination seam"):
-        CurveMorph(source, destination)
     assert len(bpy.data.objects) == before
+
+
+def test_closed_morph_finds_route_when_no_direct_seam_can_be_certified():
+    source = _loop([(-1, -1), (2, 4), (-4, -2), (3, -4), (4, -2)])
+    destination = _loop([(4, 3), (-3, -2), (1, 1), (-2, 1), (-4, 1)])
+    effect = CurveMorph(source, destination)
+    assert isinstance(effect.target, CurveLoop)
+    for progress in (0, 0.5, 1, 0.25, 0):
+        effect.apply(progress)
+        assert tuple(effect.target.point(0)) == pytest.approx(tuple(effect.target.point(1)))
+        assert effect.target.length() > 0
+    spline = effect.target.curves[0]
+    points = {tuple(point.co)[:2] for point in spline.object.data.splines[0].bezier_points}
+    assert {(-1, -1), (2, 4), (-4, -2), (3, -4), (4, -2)} <= points
+    effect.apply(1)
+    points = {tuple(point.co)[:2] for point in spline.object.data.splines[0].bezier_points}
+    assert {(-2, 1), (1, 1), (-3, -2), (4, 3), (-4, 1)} <= points
 
 
 def test_closed_source_material_is_copied_independently():

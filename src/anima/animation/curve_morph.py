@@ -1,9 +1,10 @@
-"""Certified direct morphs between planar Bézier curves."""
+"""Certified morphs between planar Bézier curves."""
 
 from __future__ import annotations
 
 import math
 from datetime import timedelta
+from fractions import Fraction
 
 import bpy
 
@@ -15,7 +16,14 @@ from anima.primitives.chains import CurveChain, CurveLoop
 from anima.primitives.curve_profile import profile_image
 from anima.primitives.curves import Curve
 from anima.utils.geometry import flatten_cubic_bezier
-from anima.utils.polyline_morph import Point, certify_polyline_morph, correspond_polylines, polygon_winding
+from anima.utils.polyline_morph import (
+    Point,
+    certify_polyline_morph,
+    correspond_closed_polylines,
+    correspond_polylines,
+    polygon_winding,
+)
+from anima.utils.polyline_routes import Route, route_polyline_morph
 
 
 def _leaves(curve: Curve, *, allow_loop: bool = False) -> list[BezierSpline]:
@@ -88,22 +96,20 @@ def _sample(curve: Curve, angle: float, *, closed: bool) -> tuple[tuple[Point, .
     return tuple(points), leaves
 
 
-def _split_seam(
-    source: tuple[Point, ...], destination: tuple[Point, ...]
-) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
+def _split_seam(route: Route) -> Route:
     # Put the rendered seam inside an edge so its two ends meet with the same tangent.
     def quantise(points: tuple[Point, ...]) -> tuple[Point, ...]:
         vectors = [Vector((x, y, 0.0)) for x, y in points]
         return tuple((float(vector.x), float(vector.y)) for vector in vectors)
 
-    source, destination = quantise(source), quantise(destination)
-    count = len(source)
+    route = tuple(quantise(points) for points in route)
+    count = len(route[0])
 
     def length_squared(points: tuple[Point, ...], index: int) -> float:
         a, b = points[index], points[(index + 1) % count]
         return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
 
-    index = max(range(count), key=lambda i: min(length_squared(source, i), length_squared(destination, i)))
+    index = max(range(count), key=lambda i: min(length_squared(points, i) for points in route))
 
     def split(points: tuple[Point, ...]) -> tuple[Point, ...]:
         a, b = points[index], points[(index + 1) % count]
@@ -111,34 +117,63 @@ def _split_seam(
         ordered = points[index + 1 :] + points[: index + 1]
         return ((float(middle.x), float(middle.y)), *ordered)
 
-    return split(source), split(destination)
+    result = tuple(split(points) for points in route)
+    for source, destination in zip(result, result[1:]):
+        certify_polyline_morph(source, destination, closed=True)
+    return result
 
 
-def _correspond_loops(
-    source: tuple[Point, ...], destination: tuple[Point, ...]
-) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
+def _correspond_loops(source: tuple[Point, ...], destination: tuple[Point, ...]) -> Route:
     if polygon_winding(source) != polygon_winding(destination):
         destination = (destination[0], *reversed(destination[1:]))
 
-    scores: list[tuple[float, int]] = []
-    for shift in range(len(destination)):
-        shifted = destination[shift:] + destination[:shift]
-        a, b = correspond_polylines(source, shifted, closed=True)
-        cost = sum((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in zip(a, b))
-        scores.append((cost, shift))
+    count = len(destination)
+    source_mean = tuple(math.fsum(point[axis] / len(source) for point in source) for axis in (0, 1))
+    destination_mean = tuple(math.fsum(point[axis] / count for point in destination) for axis in (0, 1))
+    anchor = tuple(source[0][axis] - source_mean[axis] + destination_mean[axis] for axis in (0, 1))
+    vertex_phases = {Fraction(index, count) for index in range(count)}
+    phases = vertex_phases.copy()
+    alignments = math.lcm(len(source), count)
+    for index, start in enumerate(destination):
+        end = destination[(index + 1) % count]
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length_squared = dx * dx + dy * dy
+        fraction = ((anchor[0] - start[0]) * dx + (anchor[1] - start[1]) * dy) / length_squared
+        if 0.0 < fraction < 1.0:
+            phase = (Fraction(index) + Fraction.from_float(fraction)) / count
+            phases.add(phase)
+            # Near-coincident subdivisions can collapse when Blender stores coordinates as floats.
+            aligned = Fraction(round(phase * alignments), alignments)
+            if abs(float(phase - aligned)) <= math.ldexp(1.0, -23):
+                phases.add(aligned % 1)
 
     last_error: ValueError | None = None
-    for _, shift in sorted(scores):
-        shifted = destination[shift:] + destination[:shift]
-        a, b = correspond_polylines(source, shifted, closed=True)
-        a, b = _split_seam(a, b)
+    ranked = sorted((correspond_closed_polylines(source, destination, phase)[2], phase) for phase in phases)
+    for _, phase in ranked:
+        a, b, _ = correspond_closed_polylines(source, destination, phase)
         try:
-            certify_polyline_morph(a, b, closed=True)
+            route = _split_seam((a, b))
         except ValueError as error:
             last_error = error
         else:
-            return a, b
-    raise ValueError("Could not certify a direct closed-curve morph for any destination seam.") from last_error
+            return route
+    fallback = sorted(
+        (
+            sum((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in zip(a, b)),
+            phase,
+        )
+        for phase in vertex_phases
+        for a, b, _ in (correspond_closed_polylines(source, destination, phase),)
+    )
+    for _, phase in fallback:
+        a, b, _ = correspond_closed_polylines(source, destination, phase)
+        try:
+            route = _split_seam(route_polyline_morph(a, b, closed=True))
+        except ValueError as error:
+            last_error = error
+        else:
+            return route
+    raise ValueError("Could not certify a closed-curve route for any destination seam.") from last_error
 
 
 def _source_style(leaves: list[BezierSpline]) -> tuple[float, float, bpy.types.Material | None]:
@@ -188,7 +223,7 @@ class CurveMorph(Effect):
         max_turning_angle: float = math.radians(2.0),
         name: str = "CurveMorph",
     ) -> None:
-        """Create and certify the direct morph before creating its result curve.
+        """Create and certify the morph before creating its result curve.
 
         Args:
             source: Open Bézier curve, compatible chain, or closed curve loop.
@@ -198,7 +233,7 @@ class CurveMorph(Effect):
 
         Raises:
             TypeError: If an input curve type is unsupported.
-            ValueError: If inputs, styling, or the direct motion are invalid or cannot be certified.
+            ValueError: If inputs, styling, or the motion are invalid or cannot be certified.
         """
         if not math.isfinite(max_turning_angle) or not 0.0 < max_turning_angle < math.pi:
             raise ValueError("max_turning_angle must be finite and between 0 and pi.")
@@ -212,12 +247,12 @@ class CurveMorph(Effect):
         certify_polyline_morph(source_points, source_points, closed=self._closed)
         certify_polyline_morph(destination_points, destination_points, closed=self._closed)
         if self._closed:
-            self._source, self._destination = _correspond_loops(source_points, destination_points)
+            self._route = _correspond_loops(source_points, destination_points)
         else:
-            self._source, self._destination = correspond_polylines(source_points, destination_points)
-            certify_polyline_morph(self._source, self._destination)
+            source_points, destination_points = correspond_polylines(source_points, destination_points)
+            self._route = route_polyline_morph(source_points, destination_points)
 
-        vertices = self._source + ((self._source[0],) if self._closed else ())
+        vertices = self._route[0] + ((self._route[0][0],) if self._closed else ())
         self._spline = BezierSpline([(x, y, 0.0) for x, y in vertices], width=width, bias=bias, name=name)
         for index in range(len(vertices)):
             self._spline._set_handle_type("LEFT", index, "VECTOR", update_length=False)
@@ -233,16 +268,22 @@ class CurveMorph(Effect):
         super().__init__(target)
 
     def _apply(self, progress: float, elapsed: timedelta | None) -> None:
-        for index, (source, destination) in enumerate(zip(self._source, self._destination)):
+        count = len(self._route) - 1
+        position = progress * count
+        step = min(int(position), count - 1)
+        fraction = position - step
+        if count > 1:
+            fraction = fraction * fraction * (3 - 2 * fraction)
+        for index, (source, destination) in enumerate(zip(self._route[step], self._route[step + 1])):
             self._spline.spline_point(index).co = Vector(
                 (
-                    source[0] + progress * (destination[0] - source[0]),
-                    source[1] + progress * (destination[1] - source[1]),
+                    source[0] + fraction * (destination[0] - source[0]),
+                    source[1] + fraction * (destination[1] - source[1]),
                     0.0,
                 )
             )
         if self._closed:
-            self._spline.spline_point(len(self._source)).co = self._spline.spline_point(0).co
+            self._spline.spline_point(len(self._route[0])).co = self._spline.spline_point(0).co
         self._spline._update_length()
         if isinstance(self.target, CurveLoop):
             self.target._update_length()
