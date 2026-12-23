@@ -27,6 +27,29 @@ def test_curve_morph(duration: timedelta) -> None:
     Scheduler().add(effect, duration, name="CurveMorph", with_previous=True)
 
 
+def test_closed_curve_morph(duration: timedelta) -> None:
+    """Morph an ellipse into a taller ellipse for visual inspection."""
+    k = 0.5522847498307936
+
+    def ellipse(x: float, y: float) -> CurveLoop:
+        return CurveLoop(
+            [
+                BezierCurve((x, 0), (0, y), control_pts=[(x, k * y), (k * x, y)]),
+                BezierCurve((0, y), (-x, 0), control_pts=[(-k * x, y), (-x, k * y)]),
+                BezierCurve((-x, 0), (0, -y), control_pts=[(-x, -k * y), (-k * x, -y)]),
+                BezierCurve((0, -y), (x, 0), control_pts=[(k * x, -y), (x, -k * y)]),
+            ],
+            width=0.08,
+        )
+
+    source, destination = ellipse(3, 2), ellipse(2, 3)
+    effect = CurveMorph(source, destination)
+    effect.target.set_palette_color("byrne_euclid", "blue1")
+    source.hide()
+    destination.hide()
+    Scheduler().add(effect, duration, name="ClosedCurveMorph", with_previous=True)
+
+
 def test_bezier_splines(duration: timedelta, color: str | None = None):
     root = Group(name="BezierSplines")
     bspline = BezierSpline([(0, 0), (3, 1), (7, -1)])

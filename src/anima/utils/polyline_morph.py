@@ -26,27 +26,39 @@ def _interpolate_points(points: tuple[Point, ...], parameter: Fraction) -> Point
 
 
 def correspond_polylines(
-    source: tuple[Point, ...], destination: tuple[Point, ...]
+    source: tuple[Point, ...], destination: tuple[Point, ...], *, closed: bool = False
 ) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
     """Subdivide two polylines into the same number of ordered edges.
 
     Every original vertex is retained. The correspondence distributes parameter
-    intervals equally over the original edges of each polyline.
+    intervals equally over the original edges of each polyline. Closed polylines
+    contain each vertex once, without a repeated terminal vertex.
+
+    Args:
+        source: Source polyline vertices.
+        destination: Destination polyline vertices.
+        closed: Whether the last vertex connects back to the first.
 
     Returns:
         The source and destination with corresponding vertices.
 
     Raises:
-        ValueError: If either polyline has fewer than two finite points.
+        ValueError: If either polyline has too few finite points.
     """
     for points in (source, destination):
-        if len(points) < 2 or any(not math.isfinite(value) for point in points for value in point):
-            raise ValueError("A polyline needs at least two finite points.")
+        if len(points) < (3 if closed else 2) or any(not math.isfinite(value) for point in points for value in point):
+            raise ValueError("A polyline has too few finite points.")
+        if closed and points[0] == points[-1]:
+            raise ValueError("Closed polylines must not repeat their first vertex.")
+    if closed:
+        source += (source[0],)
+        destination += (destination[0],)
     parameters = sorted({Fraction(i, len(points) - 1) for points in (source, destination) for i in range(len(points))})
-    return (
+    result = (
         tuple(_interpolate_points(source, parameter) for parameter in parameters),
         tuple(_interpolate_points(destination, parameter) for parameter in parameters),
     )
+    return (result[0][:-1], result[1][:-1]) if closed else result
 
 
 def _at(motion: _Motion, time: Fraction) -> _RationalPoint:
@@ -160,19 +172,49 @@ def _certify(motions: tuple[_Motion, ...]) -> None:
         pending.extend(((start, middle, depth + 1), (middle, end, depth + 1)))
 
 
-def certify_polyline_morph(source: tuple[Point, ...], destination: tuple[Point, ...]) -> None:
+def polygon_winding(points: tuple[Point, ...]) -> int:
+    """Return the orientation of a non-degenerate polygon using exact arithmetic.
+
+    Args:
+        points: Polygon vertices without a repeated closing vertex.
+
+    Returns:
+        1 for anticlockwise winding, or -1 for clockwise winding.
+
+    Raises:
+        ValueError: If the polygon has too few finite points or zero signed area.
+    """
+    if len(points) < 3 or any(not math.isfinite(value) for point in points for value in point):
+        raise ValueError("A polygon needs at least three finite points.")
+    rational = tuple((Fraction.from_float(x), Fraction.from_float(y)) for x, y in points)
+    area = sum(_cross(point, rational[(i + 1) % len(rational)]) for i, point in enumerate(rational))
+    if area == 0:
+        raise ValueError("A closed polyline must have non-zero signed area.")
+    return 1 if area > 0 else -1
+
+
+def certify_polyline_morph(source: tuple[Point, ...], destination: tuple[Point, ...], *, closed: bool = False) -> None:
     """Prove a linear polyline morph has no degenerate edges or self-intersections.
 
     Finite input floats are treated as exact rationals. Bounds are evaluated over
-    the entire interval, and inconclusive cases are rejected.
+    the entire interval, and inconclusive cases are rejected. Closed polylines
+    contain each vertex once, without a repeated terminal vertex.
+
+    Args:
+        source: Source polyline vertices.
+        destination: Corresponding destination vertices.
+        closed: Whether to include the edge from the last vertex to the first.
 
     Raises:
         ValueError: If the input is invalid, intersects, or cannot be certified.
     """
-    if len(source) != len(destination) or len(source) < 2:
-        raise ValueError("Corresponding polylines must have the same number of at least two points.")
+    if len(source) != len(destination) or len(source) < (3 if closed else 2):
+        raise ValueError("Corresponding polylines must have the same number of sufficiently many points.")
     if any(not math.isfinite(value) for points in (source, destination) for point in points for value in point):
         raise ValueError("Polyline coordinates must be finite.")
+    if closed:
+        polygon_winding(source)
+        polygon_winding(destination)
     motions: tuple[_Motion, ...] = tuple(
         (
             (Fraction.from_float(a[0]), Fraction.from_float(a[1])),
@@ -180,9 +222,15 @@ def certify_polyline_morph(source: tuple[Point, ...], destination: tuple[Point, 
         )
         for a, b in zip(source, destination)
     )
-    for i in range(len(motions) - 1):
-        _certify(motions[i : i + 2])
-    for i in range(len(motions) - 2):
-        _certify(motions[i : i + 3])
-        for j in range(i + 2, len(motions) - 1):
-            _certify((motions[i], motions[i + 1], motions[j], motions[j + 1]))
+    count = len(motions)
+    edges = [(i, (i + 1) % count) for i in range(count if closed else count - 1)]
+    for a, b in edges:
+        _certify((motions[a], motions[b]))
+    for i, (a, b) in enumerate(edges):
+        for c, d in edges[i + 1 :]:
+            if b == c:
+                _certify((motions[a], motions[b], motions[d]))
+            elif d == a:
+                _certify((motions[c], motions[a], motions[b]))
+            else:
+                _certify((motions[a], motions[b], motions[c], motions[d]))

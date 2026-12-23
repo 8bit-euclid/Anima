@@ -1,4 +1,4 @@
-"""Tests for certified open-curve animation."""
+"""Tests for certified curve animation."""
 
 import math
 from datetime import timedelta
@@ -105,7 +105,7 @@ def test_rejects_unsupported_geometry():
         CurveMorph(source, Segment((0, 0), (1, 0)))
 
     loop = CurveLoop([Segment((0, 0), (1, 0)), Segment((1, 0), (0, 1)), Segment((0, 1), (0, 0))])
-    with pytest.raises(ValueError, match="Closed"):
+    with pytest.raises(ValueError, match="same closure"):
         CurveMorph(loop, Segment((0, 0), (1, 0)))
 
 
@@ -151,3 +151,106 @@ def test_rejects_custom_material():
     source.object.data.materials[0].node_tree.nodes.new("ShaderNodeValue")
     with pytest.raises(ValueError, match="custom"):
         CurveMorph(source, Segment((0, 1), (1, 1)))
+
+
+def _loop(points):
+    return CurveLoop([Segment(a, b) for a, b in zip(points, points[1:] + points[:1])])
+
+
+def test_closed_loops_match_winding_and_seam_without_mutating_inputs():
+    source = _loop([(0, 0), (2, 0), (2, 2), (0, 2)])
+    destination = _loop([(3, 2), (3, 0), (1, 0), (1, 2)])
+    effect = CurveMorph(source, destination)
+    assert isinstance(effect.target, CurveLoop)
+    source_start = tuple(source.point(0))
+    destination_start = tuple(destination.point(0))
+    effect.apply(0)
+    samples = [effect.target.point(fraction).copy() for fraction in (0, 0.125, 0.25, 0.5, 0.75, 1)]
+    for progress in (0.75, 0.25, 1, 0):
+        effect.apply(progress)
+        assert tuple(effect.target.point(0)) == pytest.approx(tuple(effect.target.point(1)))
+        for fraction, original in zip((0, 0.125, 0.25, 0.5, 0.75, 1), samples):
+            expected = (original.x + progress, original.y, original.z)
+            assert tuple(effect.target.point(fraction)) == pytest.approx(expected, abs=1e-5)
+    assert tuple(source.point(0)) == pytest.approx(source_start)
+    assert tuple(destination.point(0)) == pytest.approx(destination_start)
+
+
+def test_closed_result_has_no_zero_length_seam_and_preserves_draw():
+    source = _loop([(0, 0), (2, 0), (2, 2), (0, 2)])
+    destination = _loop([(1, 0), (4, 0), (4, 2), (1, 2)])
+    effect = CurveMorph(source, destination)
+    assert isinstance(effect.target, CurveLoop)
+    Draw(effect.target).apply(0.4)
+    effect.apply(0.6)
+    effect.target.validate_param_state()
+    assert effect.target.param_1 == pytest.approx(0.4)
+    spline = effect.target.curves[0]
+    points = [tuple(point.co) for point in spline.object.data.splines[0].bezier_points]
+    assert points[0] == points[-1]
+    assert all(a != b for a, b in zip(points, points[1:]))
+    assert not spline.object.data.splines[0].use_cyclic_u
+
+
+def test_closed_loops_with_different_numbers_of_edges():
+    source = _loop([(0, 0), (2, 0), (1, 2)])
+    destination = _loop([(0, 0), (2, 0), (2, 2), (0, 2)])
+    effect = CurveMorph(source, destination)
+    assert isinstance(effect.target, CurveLoop)
+    for progress in (0, 0.5, 1):
+        effect.apply(progress)
+        assert tuple(effect.target.point(0)) == pytest.approx(tuple(effect.target.point(1)))
+        assert effect.target.length() > 0
+
+
+def test_closed_scheduler_can_seek_backwards():
+    scheduler = Scheduler()
+    scheduler.reset()
+    old_frame = bpy.context.scene.frame_current
+    try:
+        effect = CurveMorph(
+            _loop([(0, 0), (2, 0), (2, 2), (0, 2)]),
+            _loop([(0, 2), (2, 2), (2, 4), (0, 4)]),
+        )
+        effect.apply(0)
+        start = effect.target.point(0).copy()
+        action = scheduler.add(effect, timedelta(seconds=1), preset=FCurvePreset.LINEAR)
+        for fraction in (0.75, 0.25):
+            frame = round(action.start_frame + (action.stop_frame - action.start_frame) * fraction)
+            bpy.context.scene.frame_set(frame)
+            assert tuple(effect.target.point(0)) == pytest.approx(
+                (start.x, start.y + 2 * action.track.value_at(frame), 0)
+            )
+    finally:
+        scheduler.reset()
+        bpy.context.scene.frame_set(old_frame)
+
+
+def test_closed_inputs_reject_self_intersections():
+    source = _loop([(-1, -3), (2, 3), (-3, 2), (-2, 4), (1, 4)])
+    destination = _loop([(0, 0), (2, 0), (2, 2), (0, 2)])
+    with pytest.raises(ValueError, match="intersect"):
+        CurveMorph(source, destination)
+
+
+def test_closed_morph_rejects_when_no_seam_can_be_certified():
+    source = _loop([(-1, -1), (2, 4), (-4, -2), (3, -4), (4, -2)])
+    destination = _loop([(-2, 1), (1, 1), (-3, -2), (4, 3), (-4, 1)])
+    before = len(bpy.data.objects)
+    with pytest.raises(ValueError, match="any destination seam"):
+        CurveMorph(source, destination)
+    assert len(bpy.data.objects) == before
+
+
+def test_closed_source_material_is_copied_independently():
+    source = _loop([(0, 0), (2, 0), (2, 2), (0, 2)])
+    first = source.curves[0]
+    first.set_color((0.2, 0.3, 0.4))
+    material = first.object.data.materials[0]
+    for curve in source.curves[1:]:
+        curve.object.data.materials.append(material)
+    effect = CurveMorph(source, _loop([(1, 0), (3, 0), (3, 2), (1, 2)]))
+    assert isinstance(effect.target, CurveLoop)
+    result = effect.target.curves[0]
+    assert result.color == pytest.approx(first.color)
+    assert result.object.data.materials[0] != material

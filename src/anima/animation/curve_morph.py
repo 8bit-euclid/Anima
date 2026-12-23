@@ -1,4 +1,4 @@
-"""Certified direct morphs between open planar Bézier curves."""
+"""Certified direct morphs between planar Bézier curves."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ from anima.primitives.chains import CurveChain, CurveLoop
 from anima.primitives.curve_profile import profile_image
 from anima.primitives.curves import Curve
 from anima.utils.geometry import flatten_cubic_bezier
-from anima.utils.polyline_morph import Point, certify_polyline_morph, correspond_polylines
+from anima.utils.polyline_morph import Point, certify_polyline_morph, correspond_polylines, polygon_winding
 
 
-def _leaves(curve: Curve) -> list[BezierSpline]:
-    if isinstance(curve, CurveLoop):
-        raise ValueError("Closed curves are not supported by direct open-curve morphs.")
+def _leaves(curve: Curve, *, allow_loop: bool = False) -> list[BezierSpline]:
+    if isinstance(curve, CurveLoop) and not allow_loop:
+        raise ValueError("A closed loop cannot be nested inside a curve chain.")
     if curve.param_0 != 0.0 or curve.param_1 != 1.0:
         raise ValueError("Partially revealed curves are not supported.")
     if curve.attachment_0 is not None or curve.attachment_1 is not None:
@@ -54,8 +54,8 @@ def _leaves(curve: Curve) -> list[BezierSpline]:
     return [curve]
 
 
-def _sample(curve: Curve, angle: float) -> tuple[tuple[Point, ...], list[BezierSpline]]:
-    leaves = _leaves(curve)
+def _sample(curve: Curve, angle: float, *, closed: bool) -> tuple[tuple[Point, ...], list[BezierSpline]]:
+    leaves = _leaves(curve, allow_loop=closed)
     if not leaves:
         raise ValueError("A curve chain must contain at least one curve.")
     points: list[Point] = []
@@ -79,9 +79,66 @@ def _sample(curve: Curve, angle: float) -> tuple[tuple[Point, ...], list[BezierS
                 points.pop()
             points.extend(segment)
             points.append(p1)
+    if closed:
+        if len(points) < 4 or points[0] != points[-1]:
+            raise ValueError("A closed curve must have at least three edges and be connected in world coordinates.")
+        return tuple(points[:-1]), leaves
     if len(points) < 2 or points[0] == points[-1]:
         raise ValueError("An open curve must have distinct endpoints.")
     return tuple(points), leaves
+
+
+def _split_seam(
+    source: tuple[Point, ...], destination: tuple[Point, ...]
+) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
+    # Put the rendered seam inside an edge so its two ends meet with the same tangent.
+    def quantise(points: tuple[Point, ...]) -> tuple[Point, ...]:
+        vectors = [Vector((x, y, 0.0)) for x, y in points]
+        return tuple((float(vector.x), float(vector.y)) for vector in vectors)
+
+    source, destination = quantise(source), quantise(destination)
+    count = len(source)
+
+    def length_squared(points: tuple[Point, ...], index: int) -> float:
+        a, b = points[index], points[(index + 1) % count]
+        return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+    index = max(range(count), key=lambda i: min(length_squared(source, i), length_squared(destination, i)))
+
+    def split(points: tuple[Point, ...]) -> tuple[Point, ...]:
+        a, b = points[index], points[(index + 1) % count]
+        middle = Vector(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.0))
+        ordered = points[index + 1 :] + points[: index + 1]
+        return ((float(middle.x), float(middle.y)), *ordered)
+
+    return split(source), split(destination)
+
+
+def _correspond_loops(
+    source: tuple[Point, ...], destination: tuple[Point, ...]
+) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
+    if polygon_winding(source) != polygon_winding(destination):
+        destination = (destination[0], *reversed(destination[1:]))
+
+    scores: list[tuple[float, int]] = []
+    for shift in range(len(destination)):
+        shifted = destination[shift:] + destination[:shift]
+        a, b = correspond_polylines(source, shifted, closed=True)
+        cost = sum((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in zip(a, b))
+        scores.append((cost, shift))
+
+    last_error: ValueError | None = None
+    for _, shift in sorted(scores):
+        shifted = destination[shift:] + destination[:shift]
+        a, b = correspond_polylines(source, shifted, closed=True)
+        a, b = _split_seam(a, b)
+        try:
+            certify_polyline_morph(a, b, closed=True)
+        except ValueError as error:
+            last_error = error
+        else:
+            return a, b
+    raise ValueError("Could not certify a direct closed-curve morph for any destination seam.") from last_error
 
 
 def _source_style(leaves: list[BezierSpline]) -> tuple[float, float, bpy.types.Material | None]:
@@ -114,14 +171,14 @@ def _source_style(leaves: list[BezierSpline]) -> tuple[float, float, bpy.types.M
 
 
 class CurveMorph(Effect):
-    """Morph two open curves using a continuously certified polyline.
+    """Morph two open curves or two closed loops using a certified polyline.
 
     Input geometry is snapshotted in world XY coordinates. The independent
     result is available as ``target``. Only the sampled mathematical centreline
     is certified; sampling and Blender's floating-point rendering are approximate.
     """
 
-    target: BezierSpline
+    target: Curve
 
     def __init__(
         self,
@@ -134,8 +191,8 @@ class CurveMorph(Effect):
         """Create and certify the direct morph before creating its result curve.
 
         Args:
-            source: Open Bézier curve or compatible chain.
-            destination: Open Bézier curve or compatible chain.
+            source: Open Bézier curve, compatible chain, or closed curve loop.
+            destination: A compatible curve or loop with the same closure as the source.
             max_turning_angle: Maximum input segment turning angle, in radians.
             name: Name of the independent result curve.
 
@@ -145,33 +202,51 @@ class CurveMorph(Effect):
         """
         if not math.isfinite(max_turning_angle) or not 0.0 < max_turning_angle < math.pi:
             raise ValueError("max_turning_angle must be finite and between 0 and pi.")
+        self._closed = isinstance(source, CurveLoop)
+        if self._closed != isinstance(destination, CurveLoop):
+            raise ValueError("Both curves must have the same closure.")
         bpy.context.view_layer.update()
-        source_points, source_leaves = _sample(source, max_turning_angle)
-        destination_points, _ = _sample(destination, max_turning_angle)
+        source_points, source_leaves = _sample(source, max_turning_angle, closed=self._closed)
+        destination_points, _ = _sample(destination, max_turning_angle, closed=self._closed)
         width, bias, material = _source_style(source_leaves)
-        certify_polyline_morph(source_points, source_points)
-        certify_polyline_morph(destination_points, destination_points)
-        self._source, self._destination = correspond_polylines(source_points, destination_points)
-        certify_polyline_morph(self._source, self._destination)
+        certify_polyline_morph(source_points, source_points, closed=self._closed)
+        certify_polyline_morph(destination_points, destination_points, closed=self._closed)
+        if self._closed:
+            self._source, self._destination = _correspond_loops(source_points, destination_points)
+        else:
+            self._source, self._destination = correspond_polylines(source_points, destination_points)
+            certify_polyline_morph(self._source, self._destination)
 
-        target = BezierSpline([(x, y, 0.0) for x, y in self._source], width=width, bias=bias, name=name)
-        for index in range(len(self._source)):
-            target._set_handle_type("LEFT", index, "VECTOR", update_length=False)
-            target._set_handle_type("RIGHT", index, "VECTOR", update_length=False)
-        target._update_length()
+        vertices = self._source + ((self._source[0],) if self._closed else ())
+        self._spline = BezierSpline([(x, y, 0.0) for x, y in vertices], width=width, bias=bias, name=name)
+        for index in range(len(vertices)):
+            self._spline._set_handle_type("LEFT", index, "VECTOR", update_length=False)
+            self._spline._set_handle_type("RIGHT", index, "VECTOR", update_length=False)
+        self._spline._update_length()
         if material is not None:
-            target.object.data.materials.append(material.copy())
+            self._spline.object.data.materials.append(material.copy())
+        target: Curve = (
+            CurveLoop([self._spline], width=width, bias=bias, create_joints=False, name=name)
+            if self._closed
+            else self._spline
+        )
         super().__init__(target)
 
     def _apply(self, progress: float, elapsed: timedelta | None) -> None:
         for index, (source, destination) in enumerate(zip(self._source, self._destination)):
-            self.target.spline_point(index).co = Vector(
+            self._spline.spline_point(index).co = Vector(
                 (
                     source[0] + progress * (destination[0] - source[0]),
                     source[1] + progress * (destination[1] - source[1]),
                     0.0,
                 )
             )
-        self.target._update_length()
-        self.target._update_param_0()
-        self.target._update_param_1()
+        if self._closed:
+            self._spline.spline_point(len(self._source)).co = self._spline.spline_point(0).co
+        self._spline._update_length()
+        if isinstance(self.target, CurveLoop):
+            self.target._update_length()
+            self.target._refresh_param_state()
+        else:
+            self.target._update_param_0()
+            self.target._update_param_1()

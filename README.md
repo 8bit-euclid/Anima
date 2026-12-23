@@ -661,7 +661,7 @@ def draw(u):
     curve.param_1 = u
 ```
 
-### Morphing open curves
+### Morphing curves
 
 `CurveMorph` creates an independent result curve and animates a direct, certified polyline morph:
 
@@ -679,10 +679,17 @@ destination.hide()
 Scheduler().add(morph, 3)
 ```
 
-Inputs are snapshotted in world XY coordinates. Supported inputs are open Bézier-backed curves and chains without
-joints; closed curves, attachments, partial reveals, textured, width-profiled, animated or custom materials, and other
-special geometry are rejected. Source chains must use the same material, width and bias throughout; the source's planar
-transform must have uniform scale. The result copies its supported solid source material independently.
+Inputs are snapshotted in world XY coordinates. Supported inputs are open Bézier-backed curves and compatible chains
+without joints, or two `CurveLoop` objects without joints. A loop is checked for simplicity; `CurveLoop` construction
+alone checks closure, not simplicity. Open-to-closed morphs, attachments, partial reveals, textured, width-profiled,
+animated or custom materials, and other special geometry are rejected. Source chains must use the same material, width
+and bias throughout; the source's planar transform must have uniform scale. The result copies its supported solid source
+material independently.
+
+For two loops, the result is an independent `CurveLoop`. The morph matches winding and tests destination seams in order
+of point displacement, accepting only a continuously certified direct motion. Winding or seam matching does not change
+the inputs. A valid pair may still be rejected if no direct candidate can be certified. Certification and seam
+matching can be costly for finely sampled loops.
 
 The `max_turning_angle` argument (radians, default 2 degrees) controls input flattening. This is not a distance or
 screen-space error bound. The mathematical polyline motion is checked over the entire progress interval, but sampling
