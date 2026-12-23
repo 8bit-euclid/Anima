@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from anima.animation.curve_morph import CurveMorph
 from anima.animation.effects import Callback
 from anima.animation.scheduler import Scheduler
 from anima.diagnostics import profiler
@@ -13,6 +14,17 @@ from anima.primitives.group import Group
 from anima.primitives.lines import Segment
 from anima.primitives.points import Point
 from anima.scene.background import get_background
+
+
+def test_curve_morph(duration: timedelta) -> None:
+    """Morph a curved outline into a line for visual inspection."""
+    source = BezierCurve((3, 3), (9, 3), control_pts=[(4, 6), (8, 6)], width=0.08)
+    destination = Segment((3, 3), (9, 3))
+    source.set_palette_color("byrne_euclid", "blue1")
+    effect = CurveMorph(source, destination)
+    source.hide()
+    destination.hide()
+    Scheduler().add(effect, duration, name="CurveMorph", with_previous=True)
 
 
 def test_bezier_splines(duration: timedelta, color: str | None = None):

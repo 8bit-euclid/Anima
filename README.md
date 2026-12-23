@@ -661,6 +661,35 @@ def draw(u):
     curve.param_1 = u
 ```
 
+### Morphing open curves
+
+`CurveMorph` creates an independent result curve and animates a direct, certified polyline morph:
+
+```python
+from anima.animation.curve_morph import CurveMorph
+from anima.animation.scheduler import Scheduler
+from anima.primitives.bezier_curve import BezierCurve
+from anima.primitives.lines import Segment
+
+source = BezierCurve((0, 0), (4, 0), control_pts=[(1, 2), (3, 2)])
+destination = Segment((0, 0), (4, 0))
+morph = CurveMorph(source, destination)
+source.hide()
+destination.hide()
+Scheduler().add(morph, 3)
+```
+
+Inputs are snapshotted in world XY coordinates. Supported inputs are open Bézier-backed curves and chains without
+joints; closed curves, attachments, partial reveals, textured, width-profiled, animated or custom materials, and other
+special geometry are rejected. Source chains must use the same material, width and bias throughout; the source's planar
+transform must have uniform scale. The result copies its supported solid source material independently.
+
+The `max_turning_angle` argument (radians, default 2 degrees) controls input flattening. This is not a distance or
+screen-space error bound. The mathematical polyline motion is checked over the entire progress interval, but sampling
+can miss input features and Blender's floating-point rendering or a thick stroke may differ from that centreline. A
+crossing, degenerate, unsupported or inconclusive direct morph raises an error instead of animating. Other safe routes
+are not yet computed.
+
 The scheduler samples each F-curve at the incoming frame before Blender evaluates properties, so changes appear in
 renders. `KeyframedProperty` is the low-level, frame-based building block exposing the driver Empty, F-curve, and
 custom-property value; additional keyframes can be inserted with `track.add_keyframe(...)`. `Scheduler().reset()` clears

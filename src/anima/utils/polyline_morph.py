@@ -1,0 +1,188 @@
+"""Correspondence and conservative continuous-time checks for planar polylines."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from fractions import Fraction
+
+Point = tuple[float, float]
+_RationalPoint = tuple[Fraction, Fraction]
+_Motion = tuple[_RationalPoint, _RationalPoint]
+_MAX_DEPTH = 24
+_MAX_INTERVALS = 8192
+
+
+def _interpolate_points(points: tuple[Point, ...], parameter: Fraction) -> Point:
+    count = len(points) - 1
+    scaled = parameter * count
+    index = min(int(scaled), count - 1)
+    fraction = scaled - index
+    a, b = points[index], points[index + 1]
+    return (
+        float(Fraction.from_float(a[0]) * (1 - fraction) + Fraction.from_float(b[0]) * fraction),
+        float(Fraction.from_float(a[1]) * (1 - fraction) + Fraction.from_float(b[1]) * fraction),
+    )
+
+
+def correspond_polylines(
+    source: tuple[Point, ...], destination: tuple[Point, ...]
+) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
+    """Subdivide two polylines into the same number of ordered edges.
+
+    Every original vertex is retained. The correspondence distributes parameter
+    intervals equally over the original edges of each polyline.
+
+    Returns:
+        The source and destination with corresponding vertices.
+
+    Raises:
+        ValueError: If either polyline has fewer than two finite points.
+    """
+    for points in (source, destination):
+        if len(points) < 2 or any(not math.isfinite(value) for point in points for value in point):
+            raise ValueError("A polyline needs at least two finite points.")
+    parameters = sorted({Fraction(i, len(points) - 1) for points in (source, destination) for i in range(len(points))})
+    return (
+        tuple(_interpolate_points(source, parameter) for parameter in parameters),
+        tuple(_interpolate_points(destination, parameter) for parameter in parameters),
+    )
+
+
+def _at(motion: _Motion, time: Fraction) -> _RationalPoint:
+    start, end = motion
+    return (start[0] + time * (end[0] - start[0]), start[1] + time * (end[1] - start[1]))
+
+
+def _subtract(a: _RationalPoint, b: _RationalPoint) -> _RationalPoint:
+    return (a[0] - b[0], a[1] - b[1])
+
+
+def _cross(a: _RationalPoint, b: _RationalPoint) -> Fraction:
+    return a[0] * b[1] - a[1] * b[0]
+
+
+def _dot(a: _RationalPoint, b: _RationalPoint) -> Fraction:
+    return a[0] * b[0] + a[1] * b[1]
+
+
+def _orientation(a: _RationalPoint, b: _RationalPoint, c: _RationalPoint) -> Fraction:
+    return _cross(_subtract(b, a), _subtract(c, a))
+
+
+def _on_segment(a: _RationalPoint, b: _RationalPoint, p: _RationalPoint) -> bool:
+    return (
+        _orientation(a, b, p) == 0
+        and min(a[0], b[0]) <= p[0] <= max(a[0], b[0])
+        and min(a[1], b[1]) <= p[1] <= max(a[1], b[1])
+    )
+
+
+def _intersects(a: _RationalPoint, b: _RationalPoint, c: _RationalPoint, d: _RationalPoint) -> bool:
+    ab_c, ab_d = _orientation(a, b, c), _orientation(a, b, d)
+    cd_a, cd_b = _orientation(c, d, a), _orientation(c, d, b)
+    return (
+        (ab_c * ab_d < 0 and cd_a * cd_b < 0)
+        or _on_segment(a, b, c)
+        or _on_segment(a, b, d)
+        or _on_segment(c, d, a)
+        or _on_segment(c, d, b)
+    )
+
+
+def _quadratic_bounds(values: Sequence[Fraction]) -> tuple[Fraction, Fraction]:
+    """Bound a quadratic using its Bernstein coefficients on an interval."""
+    start, middle, end = values
+    # Moving endpoints are linear in time, so orientation and dot products are quadratic.
+    control = 2 * middle - (start + end) / 2
+    return min(start, control, end), max(start, control, end)
+
+
+def _strict_sign(bounds: tuple[Fraction, Fraction]) -> int:
+    lower, upper = bounds
+    return 1 if lower > 0 else -1 if upper < 0 else 0
+
+
+def _check_interval(motions: tuple[_Motion, ...], start: Fraction, end: Fraction) -> bool:
+    """Prove separation on an interval, or report a sampled collision."""
+    middle = (start + end) / 2
+    samples = tuple(tuple(_at(motion, time) for motion in motions) for time in (start, middle, end))
+    if len(motions) == 2:
+        for a, b in samples:
+            if a == b:
+                raise ValueError("The morph contains a zero-length edge.")
+        return any(
+            _strict_sign((min(b[axis] - a[axis] for a, b in samples), max(b[axis] - a[axis] for a, b in samples)))
+            for axis in (0, 1)
+        )
+
+    if len(motions) == 3:
+        for a, b, c in samples:
+            if _orientation(a, b, c) == 0 and _dot(_subtract(a, b), _subtract(c, b)) > 0:
+                raise ValueError("Adjacent edges overlap during the morph.")
+        orientations = tuple(_orientation(a, b, c) for a, b, c in samples)
+        if _strict_sign(_quadratic_bounds(orientations)):
+            return True
+        dots = tuple(_dot(_subtract(a, b), _subtract(c, b)) for a, b, c in samples)
+        # Collinear adjacent edges can only overlap when both point away from the join in the same direction.
+        return _quadratic_bounds(dots)[1] <= 0
+
+    for a, b, c, d in samples:
+        if _intersects(a, b, c, d):
+            raise ValueError("Non-adjacent edges intersect during the morph.")
+    for axis in (0, 1):
+        for first, second in (((0, 1), (2, 3)), ((2, 3), (0, 1))):
+            if all(
+                samples[time][j][axis] - samples[time][i][axis] > 0 for time in (0, 2) for i in first for j in second
+            ):
+                return True
+    for a, b, c, d in ((0, 1, 2, 3), (2, 3, 0, 1)):
+        signs = [
+            _strict_sign(_quadratic_bounds(tuple(_orientation(sample[a], sample[b], sample[p]) for sample in samples)))
+            for p in (c, d)
+        ]
+        if signs[0] and signs[0] == signs[1]:
+            return True
+    return False
+
+
+def _certify(motions: tuple[_Motion, ...]) -> None:
+    pending = [(Fraction(0), Fraction(1), 0)]
+    checked = 0
+    while pending:
+        start, end, depth = pending.pop()
+        checked += 1
+        if _check_interval(motions, start, end):
+            continue
+        if depth >= _MAX_DEPTH or checked >= _MAX_INTERVALS:
+            raise ValueError("Could not certify that the morph remains simple.")
+        middle = (start + end) / 2
+        pending.extend(((start, middle, depth + 1), (middle, end, depth + 1)))
+
+
+def certify_polyline_morph(source: tuple[Point, ...], destination: tuple[Point, ...]) -> None:
+    """Prove a linear polyline morph has no degenerate edges or self-intersections.
+
+    Finite input floats are treated as exact rationals. Bounds are evaluated over
+    the entire interval, and inconclusive cases are rejected.
+
+    Raises:
+        ValueError: If the input is invalid, intersects, or cannot be certified.
+    """
+    if len(source) != len(destination) or len(source) < 2:
+        raise ValueError("Corresponding polylines must have the same number of at least two points.")
+    if any(not math.isfinite(value) for points in (source, destination) for point in points for value in point):
+        raise ValueError("Polyline coordinates must be finite.")
+    motions: tuple[_Motion, ...] = tuple(
+        (
+            (Fraction.from_float(a[0]), Fraction.from_float(a[1])),
+            (Fraction.from_float(b[0]), Fraction.from_float(b[1])),
+        )
+        for a, b in zip(source, destination)
+    )
+    for i in range(len(motions) - 1):
+        _certify(motions[i : i + 2])
+    for i in range(len(motions) - 2):
+        _certify(motions[i : i + 3])
+        for j in range(i + 2, len(motions) - 1):
+            _certify((motions[i], motions[i + 1], motions[j], motions[j + 1]))
