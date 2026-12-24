@@ -10,6 +10,7 @@ from anima.animation.action import Action, FCurvePreset
 from anima.animation.curve_morph import CurveMorph
 from anima.animation.region_morph import RegionMorph
 from anima.animation.scheduler import Scheduler
+from anima.animation.smooth_region_morph import SmoothRegionMorph
 from anima.latex.glyph_body import GlyphBody, MeshQuality
 from anima.materials.material import create_color_material
 from anima.primitives.chains import CurveChain, CurveLoop
@@ -179,7 +180,7 @@ def _polygonal_holed_region_morph() -> RegionMorph:
     return _filled_morph(source, destination, "PersistentHoles")
 
 
-def _smooth_holed_region_morph() -> RegionMorph:
+def _smooth_holed_regions() -> tuple[FilledRegion, FilledRegion]:
     colour = (0.12, 0.4, 0.25)
     source = _region(
         "M 3.25,0 C 3.25,-0.95 2.55,-1.6 1.65,-1.6 C 0.9,-1.6 0.75,-1.15 0,-1.15 "
@@ -204,6 +205,11 @@ def _smooth_holed_region_morph() -> RegionMorph:
         -3,
         colour,
     )
+    return source, destination
+
+
+def _smooth_holed_region_morph() -> RegionMorph:
+    source, destination = _smooth_holed_regions()
     return _filled_morph(source, destination, "SmoothPersistentHoles")
 
 
@@ -221,4 +227,27 @@ def test_holed_region_morphs(duration: timedelta) -> None:
     scheduler.add_actions(*(Action(morph, travel, preset=FCurvePreset.LINEAR) for morph in morphs))
     scheduler.wait(hold)
     scheduler.add_actions(*(Action(morph, travel, value_range=(1, 0), preset=FCurvePreset.LINEAR) for morph in morphs))
+    scheduler.wait(hold)
+
+
+def test_smooth_region_morph_comparison(duration: timedelta) -> None:
+    """Compare the existing and experimental smooth-region morphs."""
+    source, destination = _smooth_holed_regions()
+    smooth = SmoothRegionMorph(
+        source, destination, input_max_turning_angle=math.radians(_ANGLE_DEGREES), name="CertifiedSmooth"
+    )
+    polygonal = _filled_morph(source, destination, "ExistingPolyline")
+    for morph, x in ((polygonal, -5), (smooth, 5)):
+        morph.target.set_location(x=x)
+    _label("Existing polyline", -5, 5, 0.45)
+    _label("Smooth prototype", 5, 5, 0.45)
+    scheduler = Scheduler()
+    hold = duration / 20
+    travel = (duration - 3 * hold) / 2
+    scheduler.wait(hold)
+    scheduler.add_actions(*(Action(morph, travel, preset=FCurvePreset.LINEAR) for morph in (polygonal, smooth)))
+    scheduler.wait(hold)
+    scheduler.add_actions(
+        *(Action(morph, travel, value_range=(1, 0), preset=FCurvePreset.LINEAR) for morph in (polygonal, smooth))
+    )
     scheduler.wait(hold)

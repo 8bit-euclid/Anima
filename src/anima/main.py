@@ -13,9 +13,9 @@ for path in paths_to_add:
         sys.path.insert(0, path)
 
 # Now import modules as usual
-from tests.visual_tests.test_curve_morph_examples import test_holed_region_morphs
-
 # from tests.visual_tests.test_curve_morph_examples import test_curve_morph_examples
+from tests.visual_tests.test_curve_morph_examples import test_holed_region_morphs, test_smooth_region_morph_comparison
+
 # from tests.visual_tests.test_curves import test_bezier_splines, test_curve_joints, test_curve_loop, test_dashed_curves
 # from tests.visual_tests.test_latex import test_text_to_glyphs
 # from tests.visual_tests.test_reveals import test_curves_reveal, test_latex_write_on
@@ -45,8 +45,9 @@ def build_scene(start_time: str, end_time: str) -> None:
     create_background(DEFAULT_BACKGROUND_TEXTURE_DIR)
     configure_lighting()
 
-    test_holed_region_morphs(duration)
+    # test_holed_region_morphs(duration)
     # test_curve_morph_examples(duration)
+    test_smooth_region_morph_comparison(duration)
     # half = duration / 2
     # test_bezier_splines(half, color="red1")
     # test_curve_joints(half, color="yellow1")

@@ -7,6 +7,7 @@ import pytest
 import svgpathtools as svgtools
 
 from anima.animation.region_morph import RegionMorph
+from anima.animation.smooth_region_morph import SmoothRegionMorph
 from anima.latex.glyph_body import GlyphBody, MeshQuality
 from anima.primitives.chains import CurveLoop
 from anima.primitives.group import Group
@@ -75,6 +76,69 @@ def test_persistent_holes_follow_position_matching_and_seek():
     assert max(point.co.x for point in first_hole.bezier_points) == pytest.approx(-4)
 
 
+def test_smooth_region_morph_preserves_holes_and_seeks_deterministically():
+    outer = _square(0, 0, 10)
+    source = _holed_region(outer, [_square(-4, 0, 1), _square(4, 0, 0.75)])
+    destination = _holed_region(outer, [_square(5, 0, 0.75), _square(-5, 0, 1)])
+    effect = SmoothRegionMorph(source, destination, max_turning_angle=math.radians(10))
+    seen = {}
+    for progress in (0, 0.5, 1, 0.25, 0.5):
+        effect.apply(progress)
+        mesh = effect.region.fill.object.data
+        mesh.calc_loop_triangles()
+        vertices = [tuple(vertex.co)[:2] for vertex in mesh.vertices]
+        area = sum(_polygon_area([vertices[index] for index in triangle.vertices]) for triangle in mesh.loop_triangles)
+        assert area == pytest.approx(393.75)
+        rings = tuple(
+            tuple(tuple(point.co)[:2] for point in loop.curves[0].object.data.splines[0].bezier_points[:-1])
+            for loop in (effect.region.boundary, *effect.region.holes)
+        )
+        assert tuple(point for ring in rings for point in ring) == tuple(vertices)
+        if progress in seen:
+            assert tuple(vertices) == seen[progress]
+        seen[progress] = tuple(vertices)
+
+
+def test_smooth_region_rejects_crossing_holes_before_creating_output():
+    outer = _square(0, 0, 10)
+    region = _holed_region(outer, [_square(-4, 0, 1), _square(4, 0, 0.75)])
+    before = len(bpy.data.objects)
+    with pytest.raises(ValueError, match="certify"):
+        SmoothRegionMorph(region, region, hole_mapping=(1, 0))
+    assert len(bpy.data.objects) == before
+
+
+def test_smooth_curved_region_uses_the_same_rounded_vertices_for_fill_and_outline():
+    path = svgtools.parse_path(
+        "M 2,0 C 2,-1.1 1.1,-2 0,-2 C -1.1,-2 -2,-1.1 -2,0 "
+        "C -2,1.1 -1.1,2 0,2 C 1.1,2 2,1.1 2,0 Z "
+        "M 0.5,0 C 0.5,-0.275 0.275,-0.5 0,-0.5 C -0.275,-0.5 -0.5,-0.275 -0.5,0 "
+        "C -0.5,0.275 -0.275,0.5 0,0.5 C 0.275,0.5 0.5,0.275 0.5,0 Z"
+    )
+
+    def region(outline):
+        loops = tuple(CurveLoop.from_svg_path(subpath, width=0.1) for subpath in outline.continuous_subpaths())
+        fill = GlyphBody(outline, mesh_quality=MeshQuality(max_turning_angle=10))
+        return FilledRegion(loops[0], fill, loops[1:])
+
+    effect = SmoothRegionMorph(
+        region(path),
+        region(path.translated(2 + 1j)),
+        tolerance=0.01,
+        max_turning_angle=math.radians(10),
+        input_max_turning_angle=math.radians(10),
+    )
+    effect.apply(0.5)
+    rings = tuple(
+        tuple(tuple(point.co)[:2] for point in loop.curves[0].object.data.splines[0].bezier_points[:-1])
+        for loop in (effect.region.boundary, *effect.region.holes)
+    )
+    assert tuple(point for ring in rings for point in ring) == tuple(
+        tuple(vertex.co)[:2] for vertex in effect.region.fill.object.data.vertices
+    )
+    assert len(rings[0]) > 12 and len(rings[1]) > 12
+
+
 def test_ambiguous_hole_matching_requires_explicit_mapping():
     outer = _square(0, 0, 10)
     source = _holed_region(outer, [_square(-4, 0, 0.5), _square(4, 0, 0.75)])
@@ -123,7 +187,8 @@ def test_rejects_unequal_holes_and_mismatched_hole_styles():
         RegionMorph(region, destination)
 
 
-def test_holed_rounded_failure_does_not_change_any_output():
+@pytest.mark.parametrize("morph_type", [RegionMorph, SmoothRegionMorph])
+def test_holed_rounded_failure_does_not_change_any_output(morph_type):
     base = 100_000_000
     source = _holed_region(
         [(base, 0), (base + 32, 0), (base + 32, 32), (base, 32)],
@@ -133,7 +198,7 @@ def test_holed_rounded_failure_does_not_change_any_output():
         [(base + 8, 0), (base + 40, 0), (base + 40, 32), (base + 8, 32)],
         [[(base + 16, 8), (base + 32, 8), (base + 32, 24), (base + 16, 24)]],
     )
-    effect = RegionMorph(source, destination)
+    effect = morph_type(source, destination)
     effect.apply(0)
     loops = (effect.region.boundary, *effect.region.holes)
     before = [[tuple(point.co) for point in loop.curves[0].object.data.splines[0].bezier_points] for loop in loops]

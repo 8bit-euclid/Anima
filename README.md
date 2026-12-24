@@ -738,6 +738,26 @@ potentially non-uniform parameterisation needed to preserve smoothness across se
 corners must be C2. Seam and corner matching use finite heuristics, not an optimality guarantee; correspondence alone
 does not certify the motion.
 
+For an opt-in prototype, use `SmoothCurveMorph` from `anima.animation.smooth_curve_morph` for open curves or loops,
+or `SmoothRegionMorph` from `anima.animation.smooth_region_morph` for filled regions with persistent holes. Like their
+existing counterparts, the effects expose an independent `target`; the region effect also exposes `region`.
+They fit and match the inputs, certify the direct cubic motion, and render a fixed tessellation. The region outline and
+fill use the same rounded vertices, and the rounded mesh is triangulated and validated before each update.
+
+The default `tolerance=1/768` world units splits the error budget equally between endpoint fitting and tessellation:
+their combined endpoint bound is 0.25 pixels at the standard 4K camera scale. The default output turning bound is
+2 degrees at smooth joins; corners are preserved. Bounds exclude Blender rounding, rendering and later transforms.
+Curves and meshes are checked after rounding at each evaluated progress value, not continuously between evaluations.
+Direct correspondence is heuristic, and unsupported or inconclusive motions raise an error rather than use an
+uncertified fallback. The checks do not prevent overlap of thick strokes. Fitting and mesh validation can be expensive.
+
+`SmoothRegionMorph` requires matching outline and fill styles and the same number of holes. Set
+`input_max_turning_angle` to the angle used to construct the input fills, and use `hole_mapping` if automatic hole
+matching is ambiguous. Input mesh validation uses sampled outlines and may miss features between samples. To compare
+the existing and experimental smooth-hole morphs side by side, select `test_smooth_region_morph_comparison` in
+`src/anima/main.py`. Fitting bounds geometric error but does not prove the fitted and original inputs have identical
+topology.
+
 ### Morphing filled regions
 
 `RegionMorph` accepts existing outline/mesh pairs and creates an independent result:
