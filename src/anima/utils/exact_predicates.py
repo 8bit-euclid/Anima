@@ -25,22 +25,20 @@ def orientation(a: _Point, b: _Point, c: _Point) -> int | Fraction:
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
-def _on_segment(a: _Point, b: _Point, point: _Point) -> bool:
-    return (
-        orientation(a, b, point) == 0
-        and min(a[0], b[0]) <= point[0] <= max(a[0], b[0])
-        and min(a[1], b[1]) <= point[1] <= max(a[1], b[1])
-    )
+def _within_segment_bounds(a: _Point, b: _Point, point: _Point) -> bool:
+    return min(a[0], b[0]) <= point[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= point[1] <= max(a[1], b[1])
 
 
 def segments_intersect(a: _Point, b: _Point, c: _Point, d: _Point) -> bool:
     """Return whether two closed segments intersect, including touches."""
     ab_c, ab_d = orientation(a, b, c), orientation(a, b, d)
+    if (ab_c > 0 and ab_d > 0) or (ab_c < 0 and ab_d < 0):
+        return False
     cd_a, cd_b = orientation(c, d, a), orientation(c, d, b)
     return (
         (ab_c * ab_d < 0 and cd_a * cd_b < 0)
-        or _on_segment(a, b, c)
-        or _on_segment(a, b, d)
-        or _on_segment(c, d, a)
-        or _on_segment(c, d, b)
+        or (ab_c == 0 and _within_segment_bounds(a, b, c))
+        or (ab_d == 0 and _within_segment_bounds(a, b, d))
+        or (cd_a == 0 and _within_segment_bounds(c, d, a))
+        or (cd_b == 0 and _within_segment_bounds(c, d, b))
     )

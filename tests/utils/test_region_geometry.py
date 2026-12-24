@@ -46,8 +46,12 @@ def test_exact_predicates_match_rational_line_intersections():
         ((1, 2), (1, 2), (0, 0), (2, 2), False),
     ],
 )
-def test_exact_segment_intersection_includes_degeneracies(a, b, c, d, expected):
-    assert segments_intersect(a, b, c, d) is expected
+@pytest.mark.parametrize("denominator", [None, 7])
+def test_exact_segment_intersection_includes_degeneracies(a, b, c, d, expected, denominator):
+    points = (a, b, c, d)
+    if denominator is not None:
+        points = tuple(tuple(Fraction(value, denominator) for value in point) for point in points)
+    assert segments_intersect(*points) is expected
 
 
 def test_triangulates_concave_boundary_with_collinear_points():
@@ -148,3 +152,22 @@ def test_rejects_boundary_that_backtracks_along_an_edge():
     boundary = ((0.0, 0.0), (2.0, 0.0), (1.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0))
     with pytest.raises(ValueError, match="overlap|intersect"):
         triangulate_region(boundary)
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        ((0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (1.0, 4.0), (1.0, -1.0), (0.0, -1.0)),
+        ((0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (2.0, 0.0), (0.0, 4.0)),
+    ],
+)
+def test_rejects_crossing_or_touching_edges_with_overlapping_bounding_boxes(boundary):
+    with pytest.raises(ValueError, match="intersect"):
+        validate_contours(boundary)
+
+
+def test_rejects_disconnected_nonoverlapping_triangles():
+    boundary = ((0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0))
+    points = ((1.0, 1.0), (3.0, 1.0), (2.0, 3.0), (7.0, 7.0), (9.0, 7.0), (8.0, 9.0))
+    with pytest.raises(ValueError, match="connected"):
+        validate_region_mesh(points, ((0, 1, 2), (3, 4, 5)), boundary)

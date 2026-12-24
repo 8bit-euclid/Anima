@@ -13,6 +13,7 @@ from anima.utils.polyline_morph import Point, polygon_winding
 
 Face = tuple[int, int, int]
 _ExactPoint = tuple[int, int]
+_EdgeBox = tuple[float, float, float, float, int, int]
 
 
 def _exact_points(points: tuple[Point, ...]) -> tuple[_ExactPoint, ...]:
@@ -28,16 +29,27 @@ def _exact_points(points: tuple[Point, ...]) -> tuple[_ExactPoint, ...]:
 
 def _certify_edges(points: tuple[Point, ...], edges: set[tuple[int, int]]) -> None:
     exact = _exact_points(points)
-    ordered = sorted(edges)
-    for i, (a, b) in enumerate(ordered):
+    boxes: list[_EdgeBox] = []
+    for a, b in edges:
         if exact[a] == exact[b]:
             raise ValueError("A region contains a zero-length edge.")
-        for c, d in ordered[i + 1 :]:
-            if any(
-                max(points[a][axis], points[b][axis]) < min(points[c][axis], points[d][axis])
-                or max(points[c][axis], points[d][axis]) < min(points[a][axis], points[b][axis])
-                for axis in (0, 1)
-            ):
+        boxes.append(
+            (
+                min(points[a][0], points[b][0]),
+                max(points[a][0], points[b][0]),
+                min(points[a][1], points[b][1]),
+                max(points[a][1], points[b][1]),
+                a,
+                b,
+            )
+        )
+    # Keep touching boxes: their edges still need exact intersection checks.
+    active: list[_EdgeBox] = []
+    for box in sorted(boxes):
+        x_min, _, y_min, y_max, a, b = box
+        active = [other for other in active if other[1] >= x_min]
+        for _, _, other_y_min, other_y_max, c, d in active:
+            if y_max < other_y_min or other_y_max < y_min:
                 continue
             shared = {a, b} & {c, d}
             if shared:
@@ -50,6 +62,7 @@ def _certify_edges(points: tuple[Point, ...], edges: set[tuple[int, int]]) -> No
                     raise ValueError("Adjacent region edges overlap.")
             elif _intersects(exact[a], exact[b], exact[c], exact[d]):
                 raise ValueError("Region edges intersect.")
+        active.append(box)
 
 
 def _canonical_ring(points: tuple[Point, ...]) -> tuple[Point, ...]:
@@ -139,7 +152,8 @@ def validate_region_mesh(
     edges: Counter[tuple[int, int]] = Counter()
     directions: Counter[tuple[int, int]] = Counter()
     face_edges: list[set[tuple[int, int]]] = []
-    for face in faces:
+    edge_faces: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for face_index, face in enumerate(faces):
         if len(set(face)) != 3 or any(index < 0 or index >= len(points) for index in face):
             raise ValueError("A filled region contains an invalid triangle.")
         a, b, c = face
@@ -154,6 +168,7 @@ def validate_region_mesh(
             edges[edge] += 1
             directions[(start, end)] += 1
             current_edges.add(edge)
+            edge_faces[edge].append(face_index)
         face_edges.append(current_edges)
     if any(count > 2 for count in edges.values()) or any(
         count == 2 and (directions[(a, b)] != 1 or directions[(b, a)] != 1) for (a, b), count in edges.items()
@@ -173,24 +188,27 @@ def validate_region_mesh(
     while unseen:
         start = min(unseen)
         ring = [start]
+        ring_vertices = {start}
         previous, current = start, neighbours[start][0]
         while current != start:
-            if current not in unseen or current in ring:
+            if current not in unseen or current in ring_vertices:
                 raise ValueError("A filled region must have simple boundaries.")
             ring.append(current)
+            ring_vertices.add(current)
             first, second = neighbours[current]
             previous, current = current, first if second == previous else second
-        unseen.difference_update(ring)
+        unseen.difference_update(ring_vertices)
         rings.append(tuple(points[index] for index in ring))
 
     visited = {0}
     pending = [0]
     while pending:
         index = pending.pop()
-        for other in range(len(faces)):
-            if other not in visited and face_edges[index] & face_edges[other]:
-                visited.add(other)
-                pending.append(other)
+        for edge in face_edges[index]:
+            for other in edge_faces[edge]:
+                if other not in visited:
+                    visited.add(other)
+                    pending.append(other)
     if len(visited) != len(faces):
         raise ValueError("A filled region must be connected.")
     if {_canonical_ring(ring) for ring in rings} != {_canonical_ring(ring) for ring in (boundary, *holes)}:
