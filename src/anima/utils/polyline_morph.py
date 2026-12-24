@@ -255,3 +255,31 @@ def certify_polyline_morph(source: tuple[Point, ...], destination: tuple[Point, 
                 _certify((motions[c], motions[a], motions[b]))
             else:
                 _certify((motions[a], motions[b], motions[c], motions[d]))
+
+
+def certify_disjoint_morph(
+    source_a: tuple[Point, ...],
+    destination_a: tuple[Point, ...],
+    source_b: tuple[Point, ...],
+    destination_b: tuple[Point, ...],
+) -> None:
+    """Prove that two moving closed contours never touch or cross."""
+    for first, second in ((source_a, destination_a), (source_b, destination_b)):
+        if len(first) != len(second) or len(first) < 3:
+            raise ValueError("Corresponding contours must have equal numbers of vertices.")
+        if any(not math.isfinite(value) for ring in (first, second) for point in ring for value in point):
+            raise ValueError("Contour coordinates must be finite.")
+    motions = tuple(
+        tuple(
+            (
+                (Fraction.from_float(a[0]), Fraction.from_float(a[1])),
+                (Fraction.from_float(b[0]), Fraction.from_float(b[1])),
+            )
+            for a, b in zip(source, destination)
+        )
+        for source, destination in ((source_a, destination_a), (source_b, destination_b))
+    )
+    a, b = motions
+    for i in range(len(a)):
+        for j in range(len(b)):
+            _certify((a[i], a[(i + 1) % len(a)], b[j], b[(j + 1) % len(b)]))

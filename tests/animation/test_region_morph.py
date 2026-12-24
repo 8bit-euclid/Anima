@@ -31,6 +31,121 @@ def _polygon_area(points):
     return abs(sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(points, points[1:] + points[:1]))) / 2
 
 
+def _holed_region(outer, holes):
+    def path(ring):
+        return "M " + " L ".join(f"{x},{-y}" for x, y in ring) + " Z"
+
+    outline = svgtools.parse_path(" ".join(path(ring) for ring in (outer, *holes)))
+    loops = tuple(CurveLoop.from_svg_path(subpath, width=0.1) for subpath in outline.continuous_subpaths())
+    for loop in loops:
+        loop.set_color((0.2, 0.3, 0.4))
+    fill = GlyphBody(outline)
+    fill.set_color((0.7, 0.5, 0.2))
+    return FilledRegion(loops[0], fill, loops[1:])
+
+
+def _square(cx, cy, radius):
+    return [
+        (cx - radius, cy - radius),
+        (cx + radius, cy - radius),
+        (cx + radius, cy + radius),
+        (cx - radius, cy + radius),
+    ]
+
+
+def test_persistent_holes_follow_position_matching_and_seek():
+    outer = _square(0, 0, 10)
+    source = _holed_region(outer, [_square(-4, 0, 1), _square(4, 0, 0.75)])
+    destination = _holed_region(outer, [_square(5, 0, 0.75), _square(-5, 0, 1)])
+    effect = RegionMorph(source, destination)
+    seen = {}
+    for progress in (0, 0.5, 1, 0.25, 0.5):
+        effect.apply(progress)
+        mesh = effect.region.fill.object.data
+        mesh.calc_loop_triangles()
+        vertices = [tuple(vertex.co)[:2] for vertex in mesh.vertices]
+        area = sum(_polygon_area([vertices[index] for index in triangle.vertices]) for triangle in mesh.loop_triangles)
+        assert area == pytest.approx(393.75)
+        snapshot = tuple(vertices)
+        if progress in seen:
+            assert snapshot == seen[progress]
+        seen[progress] = snapshot
+    effect.apply(1)
+    first_hole = effect.region.holes[0].curves[0].object.data.splines[0]
+    assert max(point.co.x for point in first_hole.bezier_points) == pytest.approx(-4)
+
+
+def test_ambiguous_hole_matching_requires_explicit_mapping():
+    outer = _square(0, 0, 10)
+    source = _holed_region(outer, [_square(-4, 0, 0.5), _square(4, 0, 0.75)])
+    destination = _holed_region(outer, [_square(0, -4, 0.5), _square(0, 4, 0.75)])
+    with pytest.raises(ValueError, match="ambiguous"):
+        RegionMorph(source, destination)
+    effect = RegionMorph(source, destination, hole_mapping=(0, 1))
+    effect.apply(0.5)
+    assert len(effect.region.holes) == 2
+
+
+def test_rejects_holes_crossing_between_endpoints():
+    outer = _square(0, 0, 10)
+    source = _holed_region(outer, [_square(-4, 0, 1), _square(4, 0, 0.75)])
+    destination = _holed_region(outer, [_square(-4, 0, 1), _square(4, 0, 0.75)])
+    before = len(bpy.data.objects)
+    with pytest.raises(ValueError, match="intersect|certify"):
+        RegionMorph(source, destination, hole_mapping=(1, 0))
+    assert len(bpy.data.objects) == before
+
+
+def test_rejects_hole_crossing_concave_outer_boundary_between_endpoints():
+    outer = [(-5, -5), (5, -5), (5, 5), (2, 5), (2, -2), (-2, -2), (-2, 5), (-5, 5)]
+    source = _holed_region(outer, [_square(-3.5, 2, 0.5)])
+    destination = _holed_region(outer, [_square(3.5, 2, 0.5)])
+    with pytest.raises(ValueError, match="intersect|certify"):
+        RegionMorph(source, destination)
+
+
+@pytest.mark.parametrize("mapping", [(0, 0), (0,), (0, 2), (False, True)])
+def test_rejects_invalid_hole_mappings(mapping):
+    outer = _square(0, 0, 10)
+    region = _holed_region(outer, [_square(-4, 0, 1), _square(4, 0, 0.75)])
+    with pytest.raises(ValueError, match="hole_mapping"):
+        RegionMorph(region, region, hole_mapping=mapping)
+
+
+def test_rejects_unequal_holes_and_mismatched_hole_styles():
+    outer = _square(0, 0, 10)
+    region = _holed_region(outer, [_square(0, 0, 1)])
+    with pytest.raises(ValueError, match="same number"):
+        RegionMorph(region, _region(outer))
+    destination = _holed_region(outer, [_square(0, 0, 1)])
+    destination.holes[0].set_width(0.2)
+    with pytest.raises(ValueError, match="outline styles"):
+        RegionMorph(region, destination)
+
+
+def test_holed_rounded_failure_does_not_change_any_output():
+    base = 100_000_000
+    source = _holed_region(
+        [(base, 0), (base + 32, 0), (base + 32, 32), (base, 32)],
+        [[(base + 8, 8), (base + 24, 8), (base + 24, 24), (base + 8, 24)]],
+    )
+    destination = _holed_region(
+        [(base + 8, 0), (base + 40, 0), (base + 40, 32), (base + 8, 32)],
+        [[(base + 16, 8), (base + 32, 8), (base + 32, 24), (base + 16, 24)]],
+    )
+    effect = RegionMorph(source, destination)
+    effect.apply(0)
+    loops = (effect.region.boundary, *effect.region.holes)
+    before = [[tuple(point.co) for point in loop.curves[0].object.data.splines[0].bezier_points] for loop in loops]
+    before_fill = [tuple(vertex.co) for vertex in effect.region.fill.object.data.vertices]
+    with pytest.raises(ValueError):
+        effect.apply(0.5)
+    assert [
+        [tuple(point.co) for point in loop.curves[0].object.data.splines[0].bezier_points] for loop in loops
+    ] == before
+    assert [tuple(vertex.co) for vertex in effect.region.fill.object.data.vertices] == before_fill
+
+
 def test_result_mesh_is_above_background_and_editable():
     import bmesh
 

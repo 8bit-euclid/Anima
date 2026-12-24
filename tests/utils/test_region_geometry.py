@@ -6,7 +6,7 @@ from fractions import Fraction
 import pytest
 
 from anima.utils.exact_predicates import orientation, segments_intersect
-from anima.utils.region_geometry import triangulate_region, validate_region_mesh
+from anima.utils.region_geometry import triangulate_region, validate_contours, validate_region_mesh
 
 
 def test_exact_predicates_match_rational_line_intersections():
@@ -93,6 +93,47 @@ def test_rejects_fill_with_a_hole():
     faces = ((0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7))
     with pytest.raises(ValueError, match="boundary|holes"):
         validate_region_mesh(points, faces, points[:4])
+    validate_region_mesh(points, faces, points[:4], (points[4:],))
+    assert len(triangulate_region(points[:4], (points[4:],))) == 8
+
+
+def test_triangulates_aligned_holes_without_overlapping_triangles():
+    outer = ((-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0))
+    holes = (
+        ((-5.0, -1.0), (-3.0, -1.0), (-3.0, 1.0), (-5.0, 1.0)),
+        ((3.0, -1.0), (5.0, -1.0), (5.0, 1.0), (3.0, 1.0)),
+    )
+    points = outer + holes[0] + holes[1]
+    validate_region_mesh(points, triangulate_region(outer, holes), outer, holes)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_triangulates_concave_boundary_with_a_hole_in_either_winding(reverse):
+    outer = ((0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (4.0, 6.0), (4.0, 2.0), (2.0, 2.0), (2.0, 6.0), (0.0, 6.0))
+    hole = ((0.5, 3.0), (1.5, 3.0), (1.5, 4.0), (0.5, 4.0))
+    if reverse:
+        outer, hole = tuple(reversed(outer)), tuple(reversed(hole))
+    faces = triangulate_region(outer, (hole,))
+    validate_region_mesh(outer + hole, faces, outer, (hole,))
+    with pytest.raises(ValueError, match="boundary"):
+        validate_region_mesh(outer + hole, faces, outer)
+
+
+@pytest.mark.parametrize(
+    "holes",
+    [
+        (((4.0, 1.0), (5.0, 1.0), (5.0, 2.0), (4.0, 2.0)),),
+        (((3.0, 1.0), (4.0, 1.0), (4.0, 2.0), (3.0, 2.0)),),
+        (
+            ((0.5, 0.5), (3.0, 0.5), (3.0, 3.0), (0.5, 3.0)),
+            ((1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)),
+        ),
+    ],
+)
+def test_rejects_holes_outside_touching_or_nested(holes):
+    outer = ((0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0))
+    with pytest.raises(ValueError):
+        validate_contours(outer, holes)
 
 
 def test_rejects_mismatched_or_overlapping_fill():

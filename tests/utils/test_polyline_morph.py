@@ -5,12 +5,23 @@ from fractions import Fraction
 import pytest
 
 from anima.utils.polyline_morph import (
+    certify_disjoint_morph,
     certify_polyline_morph,
     correspond_closed_polylines,
     correspond_polylines,
     polygon_winding,
 )
 from anima.utils.polyline_routes import route_polyline_morph
+
+
+def test_disjoint_contours_reject_intermediate_collision_and_nonfinite_coordinates():
+    first = ((-3.0, -1.0), (-1.0, -1.0), (-1.0, 1.0), (-3.0, 1.0))
+    second = tuple((-x, y) for x, y in first)
+    with pytest.raises(ValueError, match="intersect"):
+        certify_disjoint_morph(first, second, second, first)
+    invalid = ((float("inf"), 0.0), *first[1:])
+    with pytest.raises(ValueError, match="finite"):
+        certify_disjoint_morph(invalid, first, second, second)
 
 
 def test_correspondence_preserves_original_vertices_and_endpoints():

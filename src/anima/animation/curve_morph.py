@@ -209,6 +209,15 @@ def _source_style(leaves: list[BezierSpline]) -> tuple[float, float, bpy.types.M
     return style
 
 
+def _curve_route(source: tuple[Point, ...], destination: tuple[Point, ...], *, closed: bool) -> Route:
+    certify_polyline_morph(source, source, closed=closed)
+    certify_polyline_morph(destination, destination, closed=closed)
+    if closed:
+        return _correspond_loops(source, destination)
+    source, destination = correspond_polylines(source, destination)
+    return route_polyline_morph(source, destination)
+
+
 class CurveMorph(Effect):
     """Morph two open curves or two closed loops using a certified polyline.
 
@@ -247,26 +256,26 @@ class CurveMorph(Effect):
         bpy.context.view_layer.update()
         source_points, source_leaves = _sample(source, max_turning_angle, closed=closed)
         destination_points, _ = _sample(destination, max_turning_angle, closed=closed)
-        self._initialise(source_points, destination_points, _source_style(source_leaves), closed=closed, name=name)
+        style = _source_style(source_leaves)
+        route = _curve_route(source_points, destination_points, closed=closed)
+        self._initialise(route, style, closed=closed, name=name)
 
     @classmethod
-    def _from_samples(
+    def _from_route(
         cls,
-        source: tuple[Point, ...],
-        destination: tuple[Point, ...],
+        route: Route,
         style: tuple[float, float, bpy.types.Material | None],
         *,
         closed: bool,
         name: str,
     ) -> CurveMorph:
         effect = cls.__new__(cls)
-        effect._initialise(source, destination, style, closed=closed, name=name)
+        effect._initialise(route, style, closed=closed, name=name)
         return effect
 
     def _initialise(
         self,
-        source_points: tuple[Point, ...],
-        destination_points: tuple[Point, ...],
+        route: Route,
         style: tuple[float, float, bpy.types.Material | None],
         *,
         closed: bool,
@@ -274,13 +283,7 @@ class CurveMorph(Effect):
     ) -> None:
         self._closed = closed
         width, bias, material = style
-        certify_polyline_morph(source_points, source_points, closed=self._closed)
-        certify_polyline_morph(destination_points, destination_points, closed=self._closed)
-        if self._closed:
-            self._route = _correspond_loops(source_points, destination_points)
-        else:
-            source_points, destination_points = correspond_polylines(source_points, destination_points)
-            self._route = route_polyline_morph(source_points, destination_points)
+        self._route = route
 
         vertices = self._route[0] + ((self._route[0][0],) if self._closed else ())
         self._spline = BezierSpline([(x, y, 0.0) for x, y in vertices], width=width, bias=bias, name=name)

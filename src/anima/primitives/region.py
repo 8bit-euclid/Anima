@@ -16,7 +16,9 @@ class FilledRegion:
     Attributes:
         boundary: The closed outer contour.
         fill: The mesh covering its interior.
+        holes: Closed contours of the holes in the filled interior.
     """
 
     boundary: CurveLoop
     fill: Mesh
+    holes: tuple[CurveLoop, ...] = ()

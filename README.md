@@ -722,31 +722,42 @@ curves.
 from anima.animation.region_morph import RegionMorph
 from anima.primitives.region import FilledRegion
 
-source = FilledRegion(source_outline, source_fill)
-destination = FilledRegion(destination_outline, destination_fill)
+source = FilledRegion(source_outline, source_fill, holes=(source_hole,))
+destination = FilledRegion(destination_outline, destination_fill, holes=(destination_hole,))
 effect = RegionMorph(source, destination)
 result_outline = effect.region.boundary
+result_holes = effect.region.holes
 result_fill = effect.region.fill
 scheduler.add(effect, duration=4)
 ```
 
-Each outline must be a supported simple `CurveLoop`, and each fill must be a planar `Mesh` covering exactly that
-sampled outline with one connected contour and no holes. Collinear boundary subdivisions are allowed. The mesh may
-have a constant world-Z offset; its world-XY boundary must match the outline after Blender coordinate rounding.
+Each contour must be a supported simple `CurveLoop`. Each planar `Mesh` must cover one connected domain bounded
+by the outer contour and its strictly interior, disjoint, non-nested holes. Both regions must have the same number
+of holes; births, deaths and disconnected components are not supported. Collinear boundary subdivisions are allowed.
+The mesh may have a constant world-Z offset; its world-XY boundaries must match the outlines after Blender rounding.
 Sampling uses the same `max_turning_angle` in radians as `CurveMorph`, so independently sampled fills may not match.
 Static glyph construction currently uses floating-point contour nesting; glyph morphing will need to validate
 nesting and boundary separation with the same exact-predicate policy as region morphing, rejecting ambiguous cases.
 
-The source and destination must have matching outline widths, biases and solid material properties, and matching
+By default holes are matched by minimising the total squared distance between their bounding-box centres, measured
+relative to their outer contour's bounding-box centre. Exact ties are rejected; specify `hole_mapping=(1, 0)` to
+pair source hole 0 with destination hole 1, and source hole 1 with destination hole 0. The mapping must be a
+permutation of destination indices. Position cannot establish semantic identity; supply a mapping when needed.
+Automatic matching considers all permutations and can be expensive for many holes.
+
+All contours in both regions must have matching widths, biases and solid material properties, and the regions matching
 solid fill materials. Animated, textured or custom-node materials and fill modifiers or shape keys are unsupported.
 No style interpolation is performed. Inputs and their hierarchy are unchanged; `effect.target` is the group containing
-the independent outline and fill.
+the independent contours and fill.
 
-The sampled outline route is continuously certified. At each evaluated progress value, the fill is retriangulated and
-its planar connectivity, boundary and faces are validated using exact predicates. Blender's coordinate rounding can
-still make an intermediate outline degenerate; such an evaluation raises an error rather than displaying an invalid
-fill. There is no guarantee that every progress value is renderable, and validation may be expensive for refined
-outlines. The leaf/heart and circle/square examples in `src/anima/main.py` demonstrate filled-region morphs.
+All sampled contour routes are continuously certified for simplicity and mutual separation; initially valid nesting
+is therefore preserved. The independently chosen routes are synchronised and can be rejected even when another safe
+coordinated route exists. At each evaluated progress value, the fill is retriangulated and its planar connectivity,
+boundaries and faces validated using exact predicates. If the default triangulator fails validation for a holed
+region, Blender's triangulator is tried and its output is validated too. Both can fail on valid inputs.
+Blender's coordinate rounding can make an intermediate contour degenerate; such an evaluation raises before updating
+the result. There is no guarantee that every progress value is renderable, and validation may be expensive for refined
+outlines. The default visual example in `src/anima/main.py` animates two persistent holes.
 
 The result group contains a separate mesh named after the morph with a `_fill` suffix. Select that mesh in the Blender
 Outliner and press Tab to inspect its triangles. The mesh is rebuilt as the animation is evaluated; exit Edit Mode

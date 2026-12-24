@@ -1,4 +1,4 @@
-"""Validation and triangulation of single-contour planar regions."""
+"""Validation and triangulation of planar regions."""
 
 from __future__ import annotations
 
@@ -72,26 +72,67 @@ def _canonical_ring(points: tuple[Point, ...]) -> tuple[Point, ...]:
     return tuple(ring[start:] + ring[:start])
 
 
-def validate_region_mesh(points: tuple[Point, ...], faces: tuple[Face, ...], boundary: tuple[Point, ...]) -> None:
-    """Prove that a triangular mesh fills one simple boundary exactly.
+def _contains(ring: tuple[_ExactPoint, ...], point: _ExactPoint) -> bool:
+    winding = 0
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        if a[1] <= point[1] < b[1] and _orientation(a, b, point) > 0:
+            winding += 1
+        elif b[1] <= point[1] < a[1] and _orientation(a, b, point) < 0:
+            winding -= 1
+    return winding != 0
+
+
+def validate_contours(boundary: tuple[Point, ...], holes: tuple[tuple[Point, ...], ...] = ()) -> None:
+    """Validate a simple outer boundary and strictly contained disjoint holes."""
+    rings = (boundary, *holes)
+    points = tuple(point for ring in rings for point in ring)
+    if len(set(points)) != len(points):
+        raise ValueError("Region contours must have distinct vertices.")
+    edges: set[tuple[int, int]] = set()
+    offset = 0
+    for ring in rings:
+        polygon_winding(ring)
+        count = len(ring)
+        edges.update(
+            (min(offset + i, offset + (i + 1) % count), max(offset + i, offset + (i + 1) % count)) for i in range(count)
+        )
+        offset += count
+    _certify_edges(points, edges)
+    exact = _exact_points(points)
+    exact_rings: list[tuple[_ExactPoint, ...]] = []
+    offset = 0
+    for ring in rings:
+        exact_rings.append(exact[offset : offset + len(ring)])
+        offset += len(ring)
+    for i, hole in enumerate(exact_rings[1:], start=1):
+        if not _contains(exact_rings[0], hole[0]):
+            raise ValueError("A hole must lie strictly inside the outer boundary.")
+        if any(_contains(other, hole[0]) for j, other in enumerate(exact_rings[1:], start=1) if i != j):
+            raise ValueError("Holes must not be nested.")
+
+
+def validate_region_mesh(
+    points: tuple[Point, ...],
+    faces: tuple[Face, ...],
+    boundary: tuple[Point, ...],
+    holes: tuple[tuple[Point, ...], ...] = (),
+) -> None:
+    """Prove that a triangular mesh fills the specified domain exactly.
 
     All coordinates are treated as exact rationals. Mesh edges must form a
-    planar, connected triangulation with exactly one boundary cycle. Collinear
-    subdivisions of the boundary are permitted.
+    planar, connected triangulation with the specified boundary cycles.
+    Collinear subdivisions of the boundaries are permitted.
 
     Args:
         points: Mesh vertices.
         faces: Triangular faces indexing the vertices.
         boundary: Simple polygon vertices without a repeated terminal vertex.
+        holes: Simple hole boundaries without repeated terminal vertices.
 
     Raises:
         ValueError: If the mesh is invalid or does not fill the boundary.
     """
-    polygon_winding(boundary)
-    if len(set(boundary)) != len(boundary):
-        raise ValueError("A region boundary must have distinct vertices.")
-    count = len(boundary)
-    _certify_edges(boundary, {(min(i, (i + 1) % count), max(i, (i + 1) % count)) for i in range(count)})
+    validate_contours(boundary, holes)
     if not faces or len(set(points)) != len(points):
         raise ValueError("A filled region needs faces and distinct mesh vertices.")
     exact = _exact_points(points)
@@ -126,18 +167,21 @@ def validate_region_mesh(points: tuple[Point, ...], faces: tuple[Face, ...], bou
         neighbours[a].append(b)
         neighbours[b].append(a)
     if not neighbours or any(len(adjacent) != 2 for adjacent in neighbours.values()):
-        raise ValueError("A filled region must have one simple boundary.")
-    start = min(neighbours)
-    ring = [start]
-    previous, current = start, neighbours[start][0]
-    while current != start:
-        if current in ring:
-            raise ValueError("A filled region must have one simple boundary.")
-        ring.append(current)
-        first, second = neighbours[current]
-        previous, current = current, first if second == previous else second
-    if len(ring) != len(neighbours):
-        raise ValueError("A filled region must have exactly one boundary and no holes.")
+        raise ValueError("A filled region must have simple boundaries.")
+    unseen = set(neighbours)
+    rings: list[tuple[Point, ...]] = []
+    while unseen:
+        start = min(unseen)
+        ring = [start]
+        previous, current = start, neighbours[start][0]
+        while current != start:
+            if current not in unseen or current in ring:
+                raise ValueError("A filled region must have simple boundaries.")
+            ring.append(current)
+            first, second = neighbours[current]
+            previous, current = current, first if second == previous else second
+        unseen.difference_update(ring)
+        rings.append(tuple(points[index] for index in ring))
 
     visited = {0}
     pending = [0]
@@ -149,7 +193,7 @@ def validate_region_mesh(points: tuple[Point, ...], faces: tuple[Face, ...], bou
                 pending.append(other)
     if len(visited) != len(faces):
         raise ValueError("A filled region must be connected.")
-    if _canonical_ring(tuple(points[index] for index in ring)) != _canonical_ring(boundary):
+    if {_canonical_ring(ring) for ring in rings} != {_canonical_ring(ring) for ring in (boundary, *holes)}:
         raise ValueError("The fill boundary does not match the sampled outline.")
 
 
@@ -187,23 +231,35 @@ def _ear_clip(boundary: tuple[Point, ...]) -> tuple[Face, ...]:
     return tuple(faces)
 
 
-def triangulate_region(boundary: tuple[Point, ...]) -> tuple[Face, ...]:
-    """Triangulate and validate a simple polygon without holes.
+def triangulate_region(boundary: tuple[Point, ...], holes: tuple[tuple[Point, ...], ...] = ()) -> tuple[Face, ...]:
+    """Triangulate and validate a simple polygon with optional holes.
 
     Args:
         boundary: Polygon vertices without a repeated terminal vertex.
+        holes: Hole boundaries without repeated terminal vertices.
 
     Returns:
-        Validated triangular faces indexing the boundary.
+        Validated triangular faces indexing the concatenated boundary and holes.
 
     Raises:
         ValueError: If triangulation cannot be validated.
     """
-    triangles = get_triangulator().triangulate(np.asarray(boundary, dtype=np.float64))
+    outer = np.asarray(boundary, dtype=np.float64)
+    inner = [np.asarray(hole, dtype=np.float64) for hole in holes]
+    triangles = get_triangulator().triangulate(outer, inner)
+    points = boundary + tuple(point for hole in holes for point in hole)
     faces = tuple((int(face[0]), int(face[1]), int(face[2])) for face in triangles)
     try:
-        validate_region_mesh(boundary, faces, boundary)
+        validate_region_mesh(points, faces, boundary, holes)
     except ValueError:
-        faces = _ear_clip(boundary)
-        validate_region_mesh(boundary, faces, boundary)
+        if holes:
+            triangles = get_triangulator("blender").triangulate(outer, inner)
+            faces = tuple((int(face[0]), int(face[1]), int(face[2])) for face in triangles)
+            try:
+                validate_region_mesh(points, faces, boundary, holes)
+            except ValueError as error:
+                raise ValueError("Neither triangulator produced a valid holed-region mesh.") from error
+        else:
+            faces = _ear_clip(boundary)
+            validate_region_mesh(boundary, faces, boundary)
     return faces
