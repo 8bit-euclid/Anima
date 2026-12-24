@@ -10,6 +10,7 @@ import bpy
 
 from anima.animation.effects import Effect
 from anima.globals.general import Vector
+from anima.materials.solid_style import solid_material_style
 from anima.materials.texture import TEXTURE_GROUP_NODE
 from anima.primitives.bezier_spline import BezierSpline
 from anima.primitives.chains import CurveChain, CurveLoop
@@ -197,7 +198,10 @@ def _source_style(leaves: list[BezierSpline]) -> tuple[float, float, bpy.types.M
         material = materials[0] if materials else None
         bias = leaf.bias if x[0] * y[1] - x[1] * y[0] > 0 else -leaf.bias
         current = (leaf.width * sx, bias, material)
-        if style is not None and current != style:
+        if style is not None and (
+            current[:2] != style[:2]
+            or (material != style[2] and solid_material_style(material) != solid_material_style(style[2]))
+        ):
             raise ValueError("Curve chain segments must share the same width, bias and material.")
         style = current
     if style is None:
@@ -267,21 +271,27 @@ class CurveMorph(Effect):
         )
         super().__init__(target)
 
-    def _apply(self, progress: float, elapsed: timedelta | None) -> None:
+    def _points_at_progress(self, progress: float) -> tuple[Vector, ...]:
         count = len(self._route) - 1
         position = progress * count
         step = min(int(position), count - 1)
         fraction = position - step
         if count > 1:
             fraction = fraction * fraction * (3 - 2 * fraction)
-        for index, (source, destination) in enumerate(zip(self._route[step], self._route[step + 1])):
-            self._spline.spline_point(index).co = Vector(
+        return tuple(
+            Vector(
                 (
                     source[0] + fraction * (destination[0] - source[0]),
                     source[1] + fraction * (destination[1] - source[1]),
                     0.0,
                 )
             )
+            for source, destination in zip(self._route[step], self._route[step + 1])
+        )
+
+    def _apply(self, progress: float, elapsed: timedelta | None) -> None:
+        for index, point in enumerate(self._points_at_progress(progress)):
+            self._spline.spline_point(index).co = point
         if self._closed:
             self._spline.spline_point(len(self._route[0])).co = self._spline.spline_point(0).co
         self._spline._update_length()

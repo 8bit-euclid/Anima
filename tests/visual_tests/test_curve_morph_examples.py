@@ -1,25 +1,46 @@
-"""Animated curve-morph visual test."""
+"""Animated curve and filled-region morph visual test."""
 
+import math
 from datetime import timedelta
 
 import bpy
+import svgpathtools as svgtools
 
 from anima.animation.action import Action, FCurvePreset
 from anima.animation.curve_morph import CurveMorph
+from anima.animation.region_morph import RegionMorph
 from anima.animation.scheduler import Scheduler
+from anima.latex.glyph_body import GlyphBody, MeshQuality
 from anima.materials.material import create_color_material
-from anima.primitives.bezier_curve import BezierCurve
 from anima.primitives.chains import CurveChain, CurveLoop
 from anima.primitives.curves import Curve
 from anima.primitives.lines import Segment
+from anima.primitives.region import FilledRegion
 
 Point = tuple[float, float]
+_ANGLE_DEGREES = 10.0
 
 
-def _chain(points: list[Point], *, closed: bool = False, width: float = 0.08) -> CurveChain:
-    pairs = zip(points, points[1:] + points[:1]) if closed else zip(points, points[1:])
-    curves: list[Curve] = [Segment(start, end) for start, end in pairs]
-    return CurveLoop(curves, width=width) if closed else CurveChain(curves, width=width, create_joints=False)
+def _chain(points: list[Point], *, width: float = 0.08) -> CurveChain:
+    curves: list[Curve] = [Segment(start, end) for start, end in zip(points, points[1:])]
+    return CurveChain(curves, width=width, create_joints=False)
+
+
+def _region(path: str, y: float, colour: tuple[float, float, float]) -> FilledRegion:
+    outline = svgtools.parse_path(path).translated(complex(0, -y))
+    boundary = CurveLoop.from_svg_path(outline, width=0.08)
+    fill = GlyphBody(outline, mesh_quality=MeshQuality(max_turning_angle=_ANGLE_DEGREES))
+    boundary.set_color((0.03, 0.03, 0.03))
+    fill.set_color(colour)
+    return FilledRegion(boundary, fill)
+
+
+def _filled_morph(source: FilledRegion, destination: FilledRegion, name: str) -> RegionMorph:
+    morph = RegionMorph(source, destination, max_turning_angle=math.radians(_ANGLE_DEGREES), name=name)
+    for region in (source, destination):
+        region.boundary.hide()
+        region.fill.hide()
+    return morph
 
 
 def _label(text: str, x: float, y: float, size: float) -> None:
@@ -34,26 +55,19 @@ def _label(text: str, x: float, y: float, size: float) -> None:
     data.materials.append(create_color_material("curve_morph_label", (0.03, 0.03, 0.03), emission_strength=1))
 
 
-def _leaf_to_heart() -> CurveMorph:
-    leaf = CurveLoop(
-        [
-            BezierCurve((0, -2), (0, 1.5), control_pts=[(-2, -1), (-2, 1)]),
-            BezierCurve((0, 1.5), (0, -2), control_pts=[(2, 1), (2, -1)]),
-        ],
-        width=0.08,
+def _leaf_to_heart() -> RegionMorph:
+    colour = (0.08, 0.4, 0.16)
+    leaf = _region(
+        "M 0,2 C -2,1 -2,-1 0,-1.5 C 2,-1 2,1 0,2 Z",
+        3,
+        colour,
     )
-    heart = CurveLoop(
-        [
-            BezierCurve((0, -2), (0, 0.8), control_pts=[(-2.6, 0.3), (-1.4, 2)]),
-            BezierCurve((0, 0.8), (0, -2), control_pts=[(1.4, 2), (2.6, 0.3)]),
-        ]
+    heart = _region(
+        "M 0,2 C -2.6,-0.3 -1.4,-2 0,-0.8 C 1.4,-2 2.6,-0.3 0,2 Z",
+        -3,
+        colour,
     )
-    leaf.set_location(y=3)
-    heart.set_location(y=-3)
-    morph = CurveMorph(leaf, heart, name="LeafHeart")
-    leaf.hide()
-    heart.hide()
-    morph.target.set_color((0.08, 0.4, 0.16))
+    morph = _filled_morph(leaf, heart, "LeafHeart")
     morph.target.set_scale(0.8, 0.8, 1)
     morph.target.set_location(x=-6.5, y=0.25)
     return morph
@@ -104,25 +118,25 @@ def _landscape_to_city() -> CurveMorph:
     return morph
 
 
-def _circle_to_square() -> CurveMorph:
+def _circle_to_square() -> RegionMorph:
     radius = 1.6
     k = 0.5522847498307936
-    circle = CurveLoop(
-        [
-            BezierCurve((radius, 0), (0, radius), control_pts=[(radius, k * radius), (k * radius, radius)]),
-            BezierCurve((0, radius), (-radius, 0), control_pts=[(-k * radius, radius), (-radius, k * radius)]),
-            BezierCurve((-radius, 0), (0, -radius), control_pts=[(-radius, -k * radius), (-k * radius, -radius)]),
-            BezierCurve((0, -radius), (radius, 0), control_pts=[(k * radius, -radius), (radius, -k * radius)]),
-        ],
-        width=0.08,
+    handle = k * radius
+    colour = (0.7, 0.08, 0.08)
+    circle = _region(
+        f"M {radius},0 C {radius},{-handle} {handle},{-radius} 0,{-radius} "
+        f"C {-handle},{-radius} {-radius},{-handle} {-radius},0 "
+        f"C {-radius},{handle} {-handle},{radius} 0,{radius} "
+        f"C {handle},{radius} {radius},{handle} {radius},0 Z",
+        3,
+        colour,
     )
-    square = _chain([(-radius, -radius), (radius, -radius), (radius, radius), (-radius, radius)], closed=True)
-    circle.set_location(y=3)
-    square.set_location(y=-3)
-    morph = CurveMorph(circle, square, name="CircleSquare")
-    circle.hide()
-    square.hide()
-    morph.target.set_palette_color("byrne_euclid", "red1")
+    square = _region(
+        f"M {-radius},{radius} L {radius},{radius} {radius},{-radius} {-radius},{-radius} Z",
+        -3,
+        colour,
+    )
+    morph = _filled_morph(circle, square, "CircleSquare")
     morph.target.set_scale(0.8, 0.8, 1)
     morph.target.set_location(x=6.5)
     return morph

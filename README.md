@@ -709,10 +709,46 @@ invalid, unsupported or inconclusive case raises an error instead of animating a
 does not prevent visible overlap of thick strokes, especially during narrow contractions.
 
 Positioning the inputs differently before creating a morph makes the result travel between their world-space positions
-while its shape changes. For an animated visual comparison of leaf-to-heart, landscape-to-city and circle-to-square
-morphs, select `test_curve_morph_examples` in `src/anima/main.py` and run `make run`, or render an MP4 preview with
+while its shape changes. For an animated visual comparison of filled leaf-to-heart and circle-to-square regions and
+an open landscape-to-city curve, select `test_curve_morph_examples` in `src/anima/main.py` and run `make run`, or render an MP4 preview with
 `make render PREVIEW=1 OUTPUT=out/curve-morphs.mp4`. Scene preparation can take time because it certifies the sampled
 curves.
+
+### Morphing filled regions
+
+`RegionMorph` accepts existing outline/mesh pairs and creates an independent result:
+
+```python
+from anima.animation.region_morph import RegionMorph
+from anima.primitives.region import FilledRegion
+
+source = FilledRegion(source_outline, source_fill)
+destination = FilledRegion(destination_outline, destination_fill)
+effect = RegionMorph(source, destination)
+result_outline = effect.region.boundary
+result_fill = effect.region.fill
+scheduler.add(effect, duration=4)
+```
+
+Each outline must be a supported simple `CurveLoop`, and each fill must be a planar `Mesh` covering exactly that
+sampled outline with one connected contour and no holes. Collinear boundary subdivisions are allowed. The mesh may
+have a constant world-Z offset; its world-XY boundary must match the outline after Blender coordinate rounding.
+Sampling uses the same `max_turning_angle` in radians as `CurveMorph`, so independently sampled fills may not match.
+
+The source and destination must have matching outline widths, biases and solid material properties, and matching
+solid fill materials. Animated, textured or custom-node materials and fill modifiers or shape keys are unsupported.
+No style interpolation is performed. Inputs and their hierarchy are unchanged; `effect.target` is the group containing
+the independent outline and fill.
+
+The sampled outline route is continuously certified. At each evaluated progress value, the fill is retriangulated and
+its planar connectivity, boundary and faces are validated using exact predicates. Blender's coordinate rounding can
+still make an intermediate outline degenerate; such an evaluation raises an error rather than displaying an invalid
+fill. There is no guarantee that every progress value is renderable, and validation may be expensive for refined
+outlines. The leaf/heart and circle/square examples in `src/anima/main.py` demonstrate filled-region morphs.
+
+The result group contains a separate mesh named after the morph with a `_fill` suffix. Select that mesh in the Blender
+Outliner and press Tab to inspect its triangles. The mesh is rebuilt as the animation is evaluated; exit Edit Mode
+before changing frames, and do not expect manual mesh edits to persist when the morph updates.
 
 The scheduler samples each F-curve at the incoming frame before Blender evaluates properties, so changes appear in
 renders. `KeyframedProperty` is the low-level, frame-based building block exposing the driver Empty, F-curve, and
