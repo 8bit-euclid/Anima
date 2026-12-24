@@ -714,6 +714,15 @@ an open landscape-to-city curve, select `test_curve_morph_examples` in `src/anim
 `make render PREVIEW=1 OUTPUT=out/curve-morphs.mp4`. Scene preparation can take time because it certifies the sampled
 curves.
 
+The experimental `fit_curve` utility in `anima.animation.smooth_curve_fit` snapshots supported open Bézier curves,
+chains and closed loops in world XY coordinates. It fits C2 cubic spans, preserves corners and open endpoints exactly,
+and certifies a pointwise error bound with rational arithmetic. The default `1/768` world-unit tolerance corresponds
+to 0.25 pixels at the standard 4K camera scale, before later transforms. `corner_indices` identifies preserved corners;
+a closed curve with corners is cyclically reordered to begin at one. Join directions within approximately 0.00057
+degrees are treated as smooth. Returned control points and the squared error bound are rational. This is only an
+endpoint-fitting prototype: it does not certify simplicity or regularity, morph curves, or include Blender rounding
+or rasterisation in its bound. Unsupported inputs or inconclusive fits raise an error.
+
 ### Morphing filled regions
 
 `RegionMorph` accepts existing outline/mesh pairs and creates an independent result:

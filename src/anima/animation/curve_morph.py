@@ -25,6 +25,7 @@ from anima.utils.polyline_morph import (
     polygon_winding,
 )
 from anima.utils.polyline_routes import Route, route_polyline_morph
+from anima.utils.smooth_curve_fit import Cubic
 
 
 def _leaves(curve: Curve, *, allow_loop: bool = False) -> list[BezierSpline]:
@@ -63,11 +64,11 @@ def _leaves(curve: Curve, *, allow_loop: bool = False) -> list[BezierSpline]:
     return [curve]
 
 
-def _sample(curve: Curve, angle: float, *, closed: bool) -> tuple[tuple[Point, ...], list[BezierSpline]]:
+def _control_segments(curve: Curve, *, closed: bool) -> tuple[tuple[Cubic, ...], list[BezierSpline]]:
     leaves = _leaves(curve, allow_loop=closed)
     if not leaves:
         raise ValueError("A curve chain must contain at least one curve.")
-    points: list[Point] = []
+    segments: list[Cubic] = []
     for leaf in leaves:
         matrix = leaf.object.matrix_world
         if any(not math.isfinite(float(value)) for row in matrix for value in row) or any(
@@ -81,13 +82,21 @@ def _sample(curve: Curve, angle: float, *, closed: bool) -> tuple[tuple[Point, .
             if any(not all(math.isfinite(value) for value in point) or point.z != 0.0 for point in controls):
                 raise ValueError("Curves must have finite control points in the world XY plane.")
             p0, h0, h1, p1 = [(float(point.x), float(point.y)) for point in controls]
-            if points and points[-1] != p0:
+            if segments and segments[-1][-1] != p0:
                 raise ValueError("Curve chain segments must be connected in world coordinates.")
-            segment = flatten_cubic_bezier(p0, h0, h1, p1, angle)
-            if points:
-                points.pop()
-            points.extend(segment)
-            points.append(p1)
+            segments.append((p0, h0, h1, p1))
+    return tuple(segments), leaves
+
+
+def _sample(curve: Curve, angle: float, *, closed: bool) -> tuple[tuple[Point, ...], list[BezierSpline]]:
+    segments, leaves = _control_segments(curve, closed=closed)
+    points: list[Point] = []
+    for p0, h0, h1, p1 in segments:
+        segment = flatten_cubic_bezier(p0, h0, h1, p1, angle)
+        if points:
+            points.pop()
+        points.extend(segment)
+        points.append(p1)
     if closed:
         if len(points) < 4 or points[0] != points[-1]:
             raise ValueError("A closed curve must have at least three edges and be connected in world coordinates.")
