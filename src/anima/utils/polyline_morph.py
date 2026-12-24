@@ -6,6 +6,8 @@ import math
 from collections.abc import Sequence
 from fractions import Fraction
 
+from anima.utils.exact_predicates import orientation as _orientation, segments_intersect as _intersects
+
 Point = tuple[float, float]
 _RationalPoint = tuple[Fraction, Fraction]
 _Motion = tuple[_RationalPoint, _RationalPoint]
@@ -119,30 +121,6 @@ def _cross(a: _RationalPoint, b: _RationalPoint) -> Fraction:
 
 def _dot(a: _RationalPoint, b: _RationalPoint) -> Fraction:
     return a[0] * b[0] + a[1] * b[1]
-
-
-def _orientation(a: _RationalPoint, b: _RationalPoint, c: _RationalPoint) -> Fraction:
-    return _cross(_subtract(b, a), _subtract(c, a))
-
-
-def _on_segment(a: _RationalPoint, b: _RationalPoint, p: _RationalPoint) -> bool:
-    return (
-        _orientation(a, b, p) == 0
-        and min(a[0], b[0]) <= p[0] <= max(a[0], b[0])
-        and min(a[1], b[1]) <= p[1] <= max(a[1], b[1])
-    )
-
-
-def _intersects(a: _RationalPoint, b: _RationalPoint, c: _RationalPoint, d: _RationalPoint) -> bool:
-    ab_c, ab_d = _orientation(a, b, c), _orientation(a, b, d)
-    cd_a, cd_b = _orientation(c, d, a), _orientation(c, d, b)
-    return (
-        (ab_c * ab_d < 0 and cd_a * cd_b < 0)
-        or _on_segment(a, b, c)
-        or _on_segment(a, b, d)
-        or _on_segment(c, d, a)
-        or _on_segment(c, d, b)
-    )
 
 
 def _quadratic_bounds(values: Sequence[Fraction]) -> tuple[Fraction, Fraction]:

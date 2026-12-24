@@ -1,8 +1,53 @@
 """Tests for single-contour mesh validation and triangulation."""
 
+import random
+from fractions import Fraction
+
 import pytest
 
+from anima.utils.exact_predicates import orientation, segments_intersect
 from anima.utils.region_geometry import triangulate_region, validate_region_mesh
+
+
+def test_exact_predicates_match_rational_line_intersections():
+    random_source = random.Random(1729)
+    for denominator in (1, 7):
+        for _ in range(250):
+            points = tuple(
+                tuple(
+                    (value if denominator == 1 else Fraction(value, denominator))
+                    for value in (10**18 + random_source.randint(-1000, 1000) for _ in range(2))
+                )
+                for _ in range(4)
+            )
+            a, b, c, d = points
+            ra, rb, rc, rd = (tuple(Fraction(value) for value in point) for point in points)
+            expected_orientation = (
+                ra[0] * rb[1] + rb[0] * rc[1] + rc[0] * ra[1] - ra[1] * rb[0] - rb[1] * rc[0] - rc[1] * ra[0]
+            )
+            assert orientation(a, b, c) == expected_orientation
+            dx1, dy1 = rb[0] - ra[0], rb[1] - ra[1]
+            dx2, dy2 = rd[0] - rc[0], rd[1] - rc[1]
+            determinant = dx1 * dy2 - dy1 * dx2
+            if determinant:
+                dx, dy = rc[0] - ra[0], rc[1] - ra[1]
+                t = (dx * dy2 - dy * dx2) / determinant
+                u = (dx * dy1 - dy * dx1) / determinant
+                assert segments_intersect(a, b, c, d) == (0 <= t <= 1 and 0 <= u <= 1)
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "c", "d", "expected"),
+    [
+        ((0, 0), (4, 0), (2, 0), (6, 0), True),
+        ((0, 0), (4, 0), (4, 0), (6, 0), True),
+        ((0, 0), (4, 0), (5, 0), (6, 0), False),
+        ((1, 1), (1, 1), (0, 0), (2, 2), True),
+        ((1, 2), (1, 2), (0, 0), (2, 2), False),
+    ],
+)
+def test_exact_segment_intersection_includes_degeneracies(a, b, c, d, expected):
+    assert segments_intersect(a, b, c, d) is expected
 
 
 def test_triangulates_concave_boundary_with_collinear_points():

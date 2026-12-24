@@ -104,8 +104,12 @@ class RegionMorph(Effect):
         _validate_fill(source.fill, source_points)
         _validate_fill(destination.fill, destination_points)
 
-        self._outline = CurveMorph(
-            source.boundary, destination.boundary, max_turning_angle=max_turning_angle, name=name
+        self._outline = CurveMorph._from_samples(
+            source_points,
+            destination_points,
+            (source_width, source_bias, source_material),
+            closed=True,
+            name=name,
         )
         points = self._outline._points_at_progress(0.0)
         faces = triangulate_region(tuple((float(point.x), float(point.y)) for point in points))

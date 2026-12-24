@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 import numpy as np
 
 from anima.latex.triangulation import get_triangulator
+from anima.utils.exact_predicates import orientation as _orientation, segments_intersect as _intersects
 from anima.utils.polyline_morph import Point, polygon_winding
 
 Face = tuple[int, int, int]
@@ -22,30 +23,6 @@ def _exact_points(points: tuple[Point, ...]) -> tuple[_ExactPoint, ...]:
     denominator = max((ratio[1] for point in ratios for ratio in point), default=1)
     return tuple(
         (point[0][0] * (denominator // point[0][1]), point[1][0] * (denominator // point[1][1])) for point in ratios
-    )
-
-
-def _orientation(a: _ExactPoint, b: _ExactPoint, c: _ExactPoint) -> int:
-    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-
-
-def _on_segment(a: _ExactPoint, b: _ExactPoint, point: _ExactPoint) -> bool:
-    return (
-        _orientation(a, b, point) == 0
-        and min(a[0], b[0]) <= point[0] <= max(a[0], b[0])
-        and min(a[1], b[1]) <= point[1] <= max(a[1], b[1])
-    )
-
-
-def _intersects(a: _ExactPoint, b: _ExactPoint, c: _ExactPoint, d: _ExactPoint) -> bool:
-    ab_c, ab_d = _orientation(a, b, c), _orientation(a, b, d)
-    cd_a, cd_b = _orientation(c, d, a), _orientation(c, d, b)
-    return (
-        (ab_c * ab_d < 0 and cd_a * cd_b < 0)
-        or _on_segment(a, b, c)
-        or _on_segment(a, b, d)
-        or _on_segment(c, d, a)
-        or _on_segment(c, d, b)
     )
 
 

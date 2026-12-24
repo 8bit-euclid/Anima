@@ -734,6 +734,8 @@ Each outline must be a supported simple `CurveLoop`, and each fill must be a pla
 sampled outline with one connected contour and no holes. Collinear boundary subdivisions are allowed. The mesh may
 have a constant world-Z offset; its world-XY boundary must match the outline after Blender coordinate rounding.
 Sampling uses the same `max_turning_angle` in radians as `CurveMorph`, so independently sampled fills may not match.
+Static glyph construction currently uses floating-point contour nesting; glyph morphing will need to validate
+nesting and boundary separation with the same exact-predicate policy as region morphing, rejecting ambiguous cases.
 
 The source and destination must have matching outline widths, biases and solid material properties, and matching
 solid fill materials. Animated, textured or custom-node materials and fill modifiers or shape keys are unsupported.

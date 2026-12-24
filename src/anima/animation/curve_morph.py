@@ -241,13 +241,39 @@ class CurveMorph(Effect):
         """
         if not math.isfinite(max_turning_angle) or not 0.0 < max_turning_angle < math.pi:
             raise ValueError("max_turning_angle must be finite and between 0 and pi.")
-        self._closed = isinstance(source, CurveLoop)
-        if self._closed != isinstance(destination, CurveLoop):
+        closed = isinstance(source, CurveLoop)
+        if closed != isinstance(destination, CurveLoop):
             raise ValueError("Both curves must have the same closure.")
         bpy.context.view_layer.update()
-        source_points, source_leaves = _sample(source, max_turning_angle, closed=self._closed)
-        destination_points, _ = _sample(destination, max_turning_angle, closed=self._closed)
-        width, bias, material = _source_style(source_leaves)
+        source_points, source_leaves = _sample(source, max_turning_angle, closed=closed)
+        destination_points, _ = _sample(destination, max_turning_angle, closed=closed)
+        self._initialise(source_points, destination_points, _source_style(source_leaves), closed=closed, name=name)
+
+    @classmethod
+    def _from_samples(
+        cls,
+        source: tuple[Point, ...],
+        destination: tuple[Point, ...],
+        style: tuple[float, float, bpy.types.Material | None],
+        *,
+        closed: bool,
+        name: str,
+    ) -> CurveMorph:
+        effect = cls.__new__(cls)
+        effect._initialise(source, destination, style, closed=closed, name=name)
+        return effect
+
+    def _initialise(
+        self,
+        source_points: tuple[Point, ...],
+        destination_points: tuple[Point, ...],
+        style: tuple[float, float, bpy.types.Material | None],
+        *,
+        closed: bool,
+        name: str,
+    ) -> None:
+        self._closed = closed
+        width, bias, material = style
         certify_polyline_morph(source_points, source_points, closed=self._closed)
         certify_polyline_morph(destination_points, destination_points, closed=self._closed)
         if self._closed:
