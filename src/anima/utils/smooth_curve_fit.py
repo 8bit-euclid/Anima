@@ -26,14 +26,18 @@ class FittedCurve:
     """A fitted cubic curve and its certified squared fitting error.
 
     The rational control points describe the mathematical contour before any
-    conversion to Blender coordinates. Smooth spans are C2; corner indices
-    identify the first segment after each preserved corner.
+    conversion to Blender coordinates. Corner indices identify the first
+    segment after each preserved corner. When present, parameter stops give the
+    increasing global parameter at each segment boundary. Otherwise each
+    smooth span has uniform segment parameters. Fits produced by ``fit_curve``
+    are C2 within those spans.
     """
 
     segments: tuple[ExactCubic, ...]
     error_bound_squared: Fraction
     closed: bool
     corner_indices: tuple[int, ...]
+    parameter_stops: tuple[Fraction, ...] | None = None
 
 
 def _lerp(a: ExactPoint, b: ExactPoint, t: Fraction) -> ExactPoint:

@@ -730,6 +730,14 @@ order, segment counts and open/closed status; it does not find correspondence or
 The certificate does not establish curvature continuity or include Blender rounding. Conservative subdivision and
 finite work limits mean it can reject safe motions; it does not modify existing morph behaviour.
 
+The experimental `correspond_splines` utility in `anima.utils.spline_correspondence` prepares a pair of fitted open
+curves or closed loops for that certificate. It preserves open endpoint order, aligns closed winding and searches
+destination segment seams. Corners are matched in order, and unmatched corners can appear or disappear. Exact
+subdivision preserves each fitted shape and its error bound. Returned `parameter_stops` record the shared,
+potentially non-uniform parameterisation needed to preserve smoothness across segment joins; joins not marked as
+corners must be C2. Seam and corner matching use finite heuristics, not an optimality guarantee; correspondence alone
+does not certify the motion.
+
 ### Morphing filled regions
 
 `RegionMorph` accepts existing outline/mesh pairs and creates an independent result:
