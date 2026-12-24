@@ -723,6 +723,13 @@ degrees are treated as smooth. Returned control points and the squared error bou
 endpoint-fitting prototype: it does not certify simplicity or regularity, morph curves, or include Blender rounding
 or rasterisation in its bound. Unsupported inputs or inconclusive fits raise an error.
 
+The independent experimental `certify_spline_motion` utility in `anima.utils.spline_motion` checks matched open or
+closed cubic components over the entire linear control-point motion. It proves regularity and absence of
+self-intersections and inter-component contacts, including between holes. Inputs must already have matching component
+order, segment counts and open/closed status; it does not find correspondence or verify which components are holes.
+The certificate does not establish curvature continuity or include Blender rounding. Conservative subdivision and
+finite work limits mean it can reject safe motions; it does not modify existing morph behaviour.
+
 ### Morphing filled regions
 
 `RegionMorph` accepts existing outline/mesh pairs and creates an independent result:
